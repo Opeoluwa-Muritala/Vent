@@ -154,7 +154,10 @@ internal fun EventDetailScreen(uiState: VentUiState, onAction: (VentAction) -> U
             }
         }
     }
-    if (reminder) ReminderSheet({ reminder = false }) { onAction(VentAction.SetReminder(session, it)) }
+    if (reminder) ReminderSheet({ reminder = false },
+        canSave = uiState.reminders.size < 64 || session in uiState.reminders) {
+        onAction(VentAction.SetReminder(session, it))
+    }
     if (rating) androidx.compose.material3.AlertDialog(
         onDismissRequest = { rating = false },
         title = { Text("Rate this session") },

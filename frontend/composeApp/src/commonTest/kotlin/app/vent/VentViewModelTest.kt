@@ -22,6 +22,20 @@ class VentViewModelTest {
     @BeforeTest fun setUp() { Dispatchers.setMain(dispatcher) }
     @AfterTest fun tearDown() { Dispatchers.resetMain() }
 
+    @Test fun reminderLimitMatchesTheSupportedNotificationQueue() = runTest {
+        val store = FakeLocalStore()
+        val model = VentViewModel(store, startAsOrganizer = true)
+        dispatcher.scheduler.advanceUntilIdle()
+        repeat(65) { index ->
+            model.onAction(VentAction.CreateSession(SessionDetails("Talk $index", "10:00 AM – 11:00 AM", "Hall A", "Speaker")))
+        }
+        model.onAction(VentAction.SwitchRole(DemoRole.ATTENDEE))
+        (1..65).forEach { index -> model.onAction(VentAction.SetReminder(SummitSession("LOCAL_$index"), 4_102_444_800_000L)) }
+        dispatcher.scheduler.advanceUntilIdle()
+        assertEquals(64, store.saved.settings.reminders.size)
+        assertEquals("Remove a reminder before adding another (64 maximum).", model.uiState.value.message)
+    }
+
     @Test fun themePreviewDoesNotPersistUntilConfirmed() = runTest {
         val store = FakeLocalStore()
         val model = VentViewModel(store, startAsOrganizer = true)

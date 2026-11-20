@@ -6,3 +6,8 @@ package app.vent
 private external fun browserMinuteOfDay(): Int
 
 internal actual fun localMinuteOfDay(): Int = browserMinuteOfDay()
+
+@kotlin.js.JsFun("(timestamp) => new Date(timestamp).toLocaleString(undefined, {dateStyle:'short', timeStyle:'short'})")
+private external fun browserReminderTime(timestamp: Double): String
+
+internal actual fun reminderTimeLabel(timestamp: Long): String = browserReminderTime(timestamp.toDouble())

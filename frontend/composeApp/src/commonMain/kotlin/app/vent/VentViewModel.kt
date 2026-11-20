@@ -228,11 +228,15 @@ class VentViewModel(private val localStore: VentLocalStore, private val attendee
             is VentAction.SetReminder -> if (before.role == DemoRole.ATTENDEE &&
                 action.session in (SummitSession.entries + before.sessionDetails.keys) &&
                 (action.timestamp == null || action.timestamp > kotlin.time.Clock.System.now().toEpochMilliseconds())) {
-                mutableState.update { it.copy(reminders = if (action.timestamp == null) it.reminders - action.session
-                    else it.reminders + (action.session to action.timestamp),
-                    preferences = if (action.timestamp == null) it.preferences else it.preferences + "Session reminders",
-                    message = if (action.timestamp == null) "Reminder removed" else "Reminder saved") }
-                persist()
+                if (action.timestamp != null && action.session !in before.reminders && before.reminders.size >= 64) {
+                    mutableState.update { it.copy(message = "Remove a reminder before adding another (64 maximum).") }
+                } else {
+                    mutableState.update { it.copy(reminders = if (action.timestamp == null) it.reminders - action.session
+                        else it.reminders + (action.session to action.timestamp),
+                        preferences = if (action.timestamp == null) it.preferences else it.preferences + "Session reminders",
+                        message = if (action.timestamp == null) "Reminder removed" else "Reminder saved") }
+                    persist()
+                }
             }
             is VentAction.CreateSession -> if (before.role == DemoRole.ORGANIZER && action.details.isValid(before.eventDays)) {
                 val index = before.sessionDetails.keys.mapNotNull { it.name.removePrefix("LOCAL_").toIntOrNull() }.maxOrNull() ?: 0

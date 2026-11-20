@@ -314,6 +314,8 @@ private class ExpiredViewModel : PanelModel()
                         }
                     }
                     var showPreferences by rememberSaveable { mutableStateOf(false) }
+                    var showNotifications by rememberSaveable { mutableStateOf(false) }
+                    val requestNotifications = rememberReminderPermissionRequest()
                     var draftPreferences by remember { mutableStateOf(ui.preferences) }
                     Card(onClick = { draftPreferences = ui.preferences; showPreferences = true }, modifier = Modifier.fillMaxWidth()) {
                         ListItem(headlineContent = { Text("Conference preferences") },
@@ -348,6 +350,35 @@ private class ExpiredViewModel : PanelModel()
                                 showPreferences = false
                             }, Modifier.fillMaxWidth().height(space.action)) { Text("Save") }
                         },
+                    )
+                    Card(onClick = { showNotifications = true }, modifier = Modifier.fillMaxWidth()) {
+                        ListItem(headlineContent = { Text("Notifications") },
+                            supportingContent = { Text("Personal session reminders") },
+                            leadingContent = { Icon(Icons.Outlined.Notifications, null) },
+                            trailingContent = { Icon(Icons.Outlined.ChevronRight, null) })
+                    }
+                    if (showNotifications) AlertDialog(
+                        onDismissRequest = { showNotifications = false },
+                        title = { Text("Notifications") },
+                        text = {
+                            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(space.md)) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Session reminders", Modifier.weight(1f))
+                                    Switch("Session reminders" in ui.preferences,
+                                        { dispatch(VentAction.TogglePreference("Session reminders")) },
+                                        colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.secondary))
+                                }
+                                OutlinedButton(requestNotifications) { Text("Allow device notifications") }
+                                if (ui.reminders.isEmpty()) Text("No reminders set. Add one from a session.")
+                                ui.reminders.entries.sortedBy { it.value }.forEach { (session, timestamp) ->
+                                    Text(ui.sessionDetails[session]?.title ?: session.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(reminderTimeLabel(timestamp), style = MaterialTheme.typography.labelLarge)
+                                    TextButton({ dispatch(VentAction.SetReminder(session, null)) }) { Text("Remove reminder") }
+                                }
+                                Text("Device permissions control reminder delivery.", style = MaterialTheme.typography.labelLarge)
+                            }
+                        },
+                        confirmButton = { TextButton({ showNotifications = false }) { Text("Done") } },
                     )
                     Spacer(Modifier.height(space.xxl))
                     TextButton(signOut) {

@@ -49,7 +49,10 @@ This is not a claim of full completion of all 37 screen states.
 - Session lifecycle is organizer-controlled and persisted: starting a session
   ends the previous live session. Schedule/detail screens use upcoming, live,
   and ended states. Personal time-wheel reminders and session ratings persist
-  per device. Reminder banners currently require the app to remain open.
+  per device. Android uses permission-gated inexact alarms; iOS uses local
+  notification requests, with a shared 64-reminder limit. Notifications can
+  be managed and removed from Profile. Browser notifications require permission
+  and the page to remain open; foreground reminders use an in-app banner.
   Pass issuance now checks event membership, returns a short-lived signed token,
   and provides an event-scoped staff verification endpoint. QRose renders the
   QR in shared Compose code. Tokens stay in memory and refresh every five minutes.
