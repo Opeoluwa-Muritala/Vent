@@ -10,16 +10,16 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import kotlinx.coroutines.delay
 
-@kotlin.js.JsFun("() => window.eventsCamera.start()")
+@kotlin.JsFun("() => window.eventsCamera.start()")
 private external fun startBrowserCamera()
 
-@kotlin.js.JsFun("() => window.eventsCamera.stop()")
+@kotlin.JsFun("() => window.eventsCamera.stop()")
 private external fun stopBrowserCamera()
 
-@kotlin.js.JsFun("() => window.eventsCamera.read()")
+@kotlin.JsFun("() => window.eventsCamera.read()")
 private external fun readBrowserCamera(): String
 
-@kotlin.js.JsFun("(left, top, width, height) => window.eventsCamera.bounds(left, top, width, height)")
+@kotlin.JsFun("(left, top, width, height) => window.eventsCamera.bounds(left, top, width, height)")
 private external fun positionBrowserCamera(
     left: Double,
     top: Double,

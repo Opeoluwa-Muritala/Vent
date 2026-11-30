@@ -6,15 +6,15 @@ import androidx.compose.runtime.*
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-@kotlin.js.JsFun(
+@kotlin.JsFun(
     "() => { if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission().catch(() => {}); }",
 )
 private external fun askBrowserReminderPermission()
 
-@kotlin.js.JsFun("(payload) => window.eventsReminders.schedule(payload)")
+@kotlin.JsFun("(payload) => window.eventsReminders.schedule(payload)")
 private external fun scheduleBrowserReminders(payload: String)
 
-@kotlin.js.JsFun("() => window.eventsReminders.clear()")
+@kotlin.JsFun("() => window.eventsReminders.clear()")
 private external fun clearBrowserReminders()
 
 @Composable
