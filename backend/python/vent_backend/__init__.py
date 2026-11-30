@@ -101,6 +101,9 @@ def create_app(config=None):
     from .events import api
 
     app.register_blueprint(api, url_prefix="/api/v1")
+    from .images import images
+
+    app.register_blueprint(images, url_prefix="/api/v1")
 
     @app.get("/api/v1/health")
     def health():

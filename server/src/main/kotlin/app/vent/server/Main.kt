@@ -71,6 +71,9 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
         )
     }
     install(StatusPages) {
+        exception<io.ktor.server.plugins.PayloadTooLargeException> { call, _ ->
+            call.respond(HttpStatusCode.PayloadTooLarge, ApiError("image_too_large", "Choose a smaller photo"))
+        }
         exception<OtpRateLimited> {
             call,
             _,
@@ -230,6 +233,7 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
                 }
                 ventDemoRoutes(AccessControl(dataSource), checkInTokens, ScheduleRepository(dataSource))
                 passRoutes(dataSource, tokenService)
+                imageRoutes(dataSource)
             }
         }
     }

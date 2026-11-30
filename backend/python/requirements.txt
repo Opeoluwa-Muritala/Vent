@@ -5,3 +5,5 @@ PyJWT>=2.10,<3
 alembic>=1.14,<2
 python-dotenv>=1.0,<2
 waitress>=3.0,<4
+boto3>=1.40,<2
+Pillow>=12,<13

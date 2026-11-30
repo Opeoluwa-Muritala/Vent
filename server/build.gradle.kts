@@ -19,6 +19,8 @@ tasks.withType<JavaCompile>().configureEach {
 }
 application { mainClass.set("app.vent.server.MainKt") }
 dependencies {
+    implementation("software.amazon.awssdk:s3:2.55.0")
+    implementation("io.ktor:ktor-server-body-limit:${libs.versions.ktor.get()}")
     implementation(project(":shared-domain"))
     implementation(project(":shared-api"))
     implementation(libs.ktor.server.core)

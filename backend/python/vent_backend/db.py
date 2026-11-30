@@ -43,6 +43,13 @@ class Membership(Base):
     role = Column(String(20), nullable=False)
 
 
+class EventImage(Base):
+    __tablename__ = "vent_py_event_images"
+    event_id = Column(ForeignKey(Event.id), primary_key=True)
+    subject = Column(String(36), primary_key=True)
+    object_key = Column(String(300), nullable=False)
+
+
 class Hall(Base):
     __tablename__ = "vent_py_halls"
     id = Column(String(36), primary_key=True, default=uid)
