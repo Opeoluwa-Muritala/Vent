@@ -60,6 +60,8 @@ hs_err_pid*
 replay_pid*
 captures/
 coverage/
+__pycache__/
+*.py[cod]
 tmp/
 
 # Operating-system temporary files

@@ -1,0 +1,171 @@
+{
+  "version": 1,
+  "max_text_bytes": 3145728,
+  "max_commits": 2048,
+  "allowed_hidden_names": [
+    ".github",
+    ".gitignore",
+    ".gitattributes",
+    ".editorconfig",
+    ".env.example",
+    ".env.template"
+  ],
+  "blocked_segments": [
+    "node_modules",
+    ".venv",
+    ".ssh",
+    ".aws"
+  ],
+  "blocked_suffixes": [
+    ".exe",
+    ".dll",
+    ".msi",
+    ".scr",
+    ".com",
+    ".so",
+    ".dylib",
+    ".apk",
+    ".aab",
+    ".p12",
+    ".pfx",
+    ".key",
+    ".keystore",
+    ".jks"
+  ],
+  "text_globs": [
+    "*.py",
+    "*.kt",
+    "*.kts",
+    "*.java",
+    "*.swift",
+    "*.js",
+    "*.ts",
+    "*.tsx",
+    "*.jsx",
+    "*.json",
+    "*.xml",
+    "*.svg",
+    "*.html",
+    "*.sh",
+    "*.ps1",
+    "*.bat",
+    "*.cmd",
+    "*.yml",
+    "*.yaml",
+    "*.toml",
+    "*.properties",
+    "*.env",
+    "*.example",
+    "*.template"
+  ],
+  "protected_paths": [
+    "config/security-rules.json",
+    "scripts/security_guard.py",
+    "scripts/install_security_guard.py",
+    ".github/workflows/security-guard.yml",
+    ".github/CODEOWNERS"
+  ],
+  "approved_artifacts": {
+    "gradle/wrapper/gradle-wrapper.jar": "7d3a4ac4de1c32b59bc6a4eb8ecb8e612ccd0cf1ae1e99f66902da64df296172",
+    "frontend/composeApp/src/wasmJsMain/resources/vendor/jsqr.js": "bc40c8a15196236b2314db0856f72ca0b49980cd5413b8c852a7349f5fee0859"
+  },
+  "rules": [
+    {
+      "id": "JS_DYNAMIC_EXECUTION",
+      "files": [
+        "*.js",
+        "*.ts",
+        "*.tsx",
+        "*.jsx"
+      ],
+      "pattern": "\\b(?:eval\\s*\\(|new\\s+Function\\s*\\()",
+      "message": "Dynamic JavaScript execution requires security review."
+    },
+    {
+      "id": "JS_OBFUSCATION",
+      "files": [
+        "*.js",
+        "*.ts",
+        "*.tsx",
+        "*.jsx"
+      ],
+      "pattern": "\\b_0x[0-9a-f]{4,}\\b|String\\.fromCharCode\\s*\\(|global\\[['\"]!['\"]\\]",
+      "message": "Obfuscated JavaScript requires security review."
+    },
+    {
+      "id": "HIDDEN_CONFIG_CODE",
+      "files": [
+        "*config.*",
+        ".github/workflows/*"
+      ],
+      "pattern": "[;}][ \\t]{20,}(?:global\\b|require\\s*\\(|import\\s*\\(|eval\\s*\\(|Function\\s*\\(|process\\b|!?function\\b)",
+      "message": "Hidden appended code in configuration is blocked."
+    },
+    {
+      "id": "ENCODED_SHELL",
+      "files": [
+        "*.ps1",
+        "*.sh",
+        "*.bat",
+        "*.cmd",
+        "*.yml",
+        "*.yaml"
+      ],
+      "pattern": "(?:powershell|pwsh)(?:\\.exe)?[^\\r\\n]{0,160}\\s-(?:enc(?:odedcommand)?|e)\\b|\\b(?:iex|Invoke-Expression)\\b",
+      "message": "Encoded or expression-evaluated shell commands are blocked."
+    },
+    {
+      "id": "REMOTE_SHELL_PIPE",
+      "files": [
+        "*.sh",
+        "*.ps1",
+        "*.bat",
+        "*.cmd",
+        "*.yml",
+        "*.yaml"
+      ],
+      "pattern": "\\b(?:curl|wget)\\b[^\\r\\n]*\\|\\s*(?:ba)?sh\\b",
+      "message": "Downloading a script directly into a shell is blocked."
+    },
+    {
+      "id": "NPM_INSTALL_PAYLOAD",
+      "files": [
+        "*package.json"
+      ],
+      "pattern": "\"(?:preinstall|install|postinstall|prepare)\"\\s*:\\s*\"[^\"\\r\\n]*(?:curl|wget|powershell|node\\s+-e|python\\s+-c)",
+      "message": "Executable package lifecycle payload requires security review."
+    },
+    {
+      "id": "PYTHON_DECODE_EXEC",
+      "files": [
+        "*.py"
+      ],
+      "pattern": "\\b(?:exec|eval)\\s*\\(\\s*(?:base64\\.|marshal\\.|bytes\\.fromhex)",
+      "message": "Executing decoded Python payloads is blocked."
+    },
+    {
+      "id": "ACTIVE_SVG",
+      "files": [
+        "*.svg"
+      ],
+      "pattern": "<\\s*(?:script|foreignObject)\\b|\\bon[a-z]+\\s*=|(?:href|src)\\s*=\\s*['\"]\\s*(?:https?:|javascript:|data:)",
+      "message": "Active or externally loaded SVG content is blocked."
+    },
+    {
+      "id": "PRIVATE_KEY",
+      "files": [
+        "*"
+      ],
+      "pattern": "-----BEGIN (?:RSA |EC |OPENSSH |DSA )?PRIVATE KEY-----",
+      "message": "Private key material must not be committed."
+    },
+    {
+      "id": "ACCESS_TOKEN",
+      "files": [
+        "*"
+      ],
+      "pattern": "\\b(?:ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|AKIA[0-9A-Z]{16}|sk_live_[A-Za-z0-9]{20,})\\b",
+      "message": "A credential-like token must be removed and rotated."
+    }
+  ]
+}
