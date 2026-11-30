@@ -134,6 +134,7 @@ dependencies {
 }
 detekt {
     config.setFrom(files("$rootDir/config/detekt/detekt.yml"))
+    baseline = rootProject.file("config/detekt/compose-baseline.xml")
     buildUponDefaultConfig = true
     allRules = false
 }

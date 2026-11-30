@@ -1,0 +1,460 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ComplexCondition:VentViewModel.kt$VentViewModel$action !is VentAction.OpenSession &amp;&amp; ( before.venueRows != after.venueRows || before.seatLayoutMode != after.seatLayoutMode || before.layoutPublication != after.layoutPublication || before.seatSelectionOpen != after.seatSelectionOpen )</ID>
+    <ID>ComplexCondition:VentViewModel.kt$VentViewModel$before.role == DemoRole.ATTENDEE &amp;&amp; action.session in (SummitSession.entries + before.sessionDetails.keys) &amp;&amp; ( action.timestamp == null || action.timestamp &gt; kotlin.time.Clock.System .now() .toEpochMilliseconds() )</ID>
+    <ID>ComplexCondition:VentViewModel.kt$VentViewModel$quest != null &amp;&amp; quest.phase == QuestPhase.LIVE &amp;&amp; quest.title !in responses &amp;&amp; (quest.kind != "Poll" || !before.pollPaused)</ID>
+    <ID>ComplexCondition:VentViewModel.kt$VentViewModel$quest.title.isNotBlank() &amp;&amp; quest.title.length &lt;= 100 &amp;&amp; quest.prompt.isNotBlank() &amp;&amp; quest.prompt.length &lt;= 300 &amp;&amp; quest.points in 1..1000 &amp;&amp; quest.kind in setOf("Action", "Poll", "Quiz") &amp;&amp; (quest.kind == "Action" || quest.options.size in 2..8) &amp;&amp; (quest.kind != "Quiz" || quest.correctAnswer?.let { it in quest.options } == true) &amp;&amp; before.questDefinitions.none { it.title.equals(quest.title, true) }</ID>
+    <ID>ComplexCondition:VentViewModel.kt$VentViewModel$state.role != DemoRole.ATTENDEE || !state.seatSelectionOpen || state.selectedSeat !in state.venueRows.selectableSeatLabels() || state.seatAssignments[state.session].orEmpty().any { (email, seat) -&gt; email != accountEmail &amp;&amp; seat == state.selectedSeat } || state.selectedSeat == state.confirmedSeat</ID>
+    <ID>ComplexCondition:VentViewModel.kt$VentViewModel$state.role == DemoRole.ATTENDEE &amp;&amp; state.seatSelectionOpen &amp;&amp; state.seatAssignments[state.session].orEmpty().none { (email, seat) -&gt; email != accountEmail &amp;&amp; seat == label } &amp;&amp; label in state.venueRows.selectableSeatLabels()</ID>
+    <ID>CyclomaticComplexMethod:CanvasVenueMap.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun CanvasVenueMap( ui: VentUiState, locateRequest: Int, onSeatClick: (String) -&gt; Unit, modifier: Modifier, )</ID>
+    <ID>CyclomaticComplexMethod:CheckInCamera.android.kt$@Composable internal actual fun CheckInCamera( modifier: Modifier, onCode: (String) -&gt; Unit, onClose: () -&gt; Unit, onManual: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:OrganizerDialogs.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun CreateQuestDialog( close: () -&gt; Unit, initialKind: String = "Action", save: (QuestDefinition) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:OrganizerDialogs.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun EditSessionDialog( initial: SessionDetails, close: () -&gt; Unit, creating: Boolean = false, eventDays: Int = 2, halls: List&lt;String&gt; = emptyList(), save: (SessionDetails) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:OrganizerOperations.kt$@Composable private fun DoorOperations( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:OrganizerOperations.kt$@Composable private fun OccupancyOperations( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:SeatSelectionScreen.kt$@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable private fun OrganizerSeatControls( uiState: VentUiState, onAction: (VentAction) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:SessionStatus.kt$@Composable internal fun SessionScheduleCard( details: SessionDetails, featured: Boolean, organizer: Boolean, bookmarked: Boolean, onBookmark: () -&gt; Unit, onOpen: () -&gt; Unit, onCheckIn: () -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:SessionsHome.kt$@Composable internal fun SessionsHome( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>CyclomaticComplexMethod:StitchScreens.kt$@Composable internal fun EventDetailScreen( uiState: VentUiState, onAction: (VentAction) -&gt; Unit, expanded: Boolean, )</ID>
+    <ID>CyclomaticComplexMethod:SummitScreens.kt$@Composable internal fun SummitScreen( screen: VentScreen, ui: VentUiState, dispatch: (VentAction) -&gt; Unit, email: String = "", signOut: () -&gt; Unit = {}, )</ID>
+    <ID>CyclomaticComplexMethod:VentApp.kt$@Composable fun VentApp(allowLocalOrganizer: Boolean = false)</ID>
+    <ID>CyclomaticComplexMethod:VentApp.kt$internal fun NavKey.toScreen(): VentScreen</ID>
+    <ID>CyclomaticComplexMethod:VentApp.kt$private fun VentScreen.toRoute(): VentRoute</ID>
+    <ID>CyclomaticComplexMethod:VentViewModel.kt$VentViewModel$override fun onIntent(action: VentAction)</ID>
+    <ID>ForEachOnRange:StitchScreens.kt$1..5</ID>
+    <ID>LargeClass:VentViewModel.kt$VentViewModel : MviViewModel</ID>
+    <ID>LongMethod:AuthFlow.kt$@Composable private fun CodeScreen( state: AuthUiState, onCode: (String) -&gt; Unit, onVerify: () -&gt; Unit, onBack: () -&gt; Unit, onResend: () -&gt; Unit, )</ID>
+    <ID>LongMethod:AuthFlow.kt$@Composable private fun EmailScreen( state: AuthUiState, onEmail: (String) -&gt; Unit, onSubmit: () -&gt; Unit, )</ID>
+    <ID>LongMethod:CanvasVenueMap.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun CanvasVenueMap( ui: VentUiState, locateRequest: Int, onSeatClick: (String) -&gt; Unit, modifier: Modifier, )</ID>
+    <ID>LongMethod:CheckInCamera.android.kt$@Composable internal actual fun CheckInCamera( modifier: Modifier, onCode: (String) -&gt; Unit, onClose: () -&gt; Unit, onManual: () -&gt; Unit, )</ID>
+    <ID>LongMethod:OrganizerDialogs.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun CreateQuestDialog( close: () -&gt; Unit, initialKind: String = "Action", save: (QuestDefinition) -&gt; Unit, )</ID>
+    <ID>LongMethod:OrganizerDialogs.kt$@OptIn(ExperimentalMaterial3Api::class) @Composable internal fun EditSessionDialog( initial: SessionDetails, close: () -&gt; Unit, creating: Boolean = false, eventDays: Int = 2, halls: List&lt;String&gt; = emptyList(), save: (SessionDetails) -&gt; Unit, )</ID>
+    <ID>LongMethod:OrganizerOperations.kt$@Composable private fun DoorOperations( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:OrganizerOperations.kt$@Composable private fun LiveOperations( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:OrganizerOperations.kt$@Composable private fun OccupancyOperations( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:OrganizerOperations.kt$@Composable private fun SetupOperations( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, onSignOut: (() -&gt; Unit)?, )</ID>
+    <ID>LongMethod:SeatSelectionScreen.kt$@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable internal fun SeatSelectionScreen( uiState: VentUiState, onAction: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:SeatSelectionScreen.kt$@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable private fun OrganizerSeatControls( uiState: VentUiState, onAction: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:SeatSelectionScreen.kt$@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class) @Composable private fun SeatMapPane( uiState: VentUiState, onAction: (VentAction) -&gt; Unit, modifier: Modifier, )</ID>
+    <ID>LongMethod:SessionStatus.kt$@Composable internal fun SessionScheduleCard( details: SessionDetails, featured: Boolean, organizer: Boolean, bookmarked: Boolean, onBookmark: () -&gt; Unit, onOpen: () -&gt; Unit, onCheckIn: () -&gt; Unit, )</ID>
+    <ID>LongMethod:SessionsHome.kt$@Composable internal fun SessionsHome( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:StitchScreens.kt$@Composable internal fun AttendeeImportScreen( emails: Set&lt;String&gt;, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:StitchScreens.kt$@Composable internal fun EventDetailScreen( uiState: VentUiState, onAction: (VentAction) -&gt; Unit, expanded: Boolean, )</ID>
+    <ID>LongMethod:StitchScreens.kt$@Composable private fun AttendeeList( state: AttendeeImportState, onIntent: (AttendeeImportIntent) -&gt; Unit, )</ID>
+    <ID>LongMethod:SummitPassCard.kt$@Composable internal fun SummitPassCard( eventTitle: String, attendee: String, modifier: Modifier = Modifier, compact: Boolean = false, demo: Boolean = false, token: String? = null, )</ID>
+    <ID>LongMethod:SummitScreens.kt$@Composable internal fun ScanEntry( ui: VentUiState, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:SummitScreens.kt$@Composable internal fun SummitScreen( screen: VentScreen, ui: VentUiState, dispatch: (VentAction) -&gt; Unit, email: String = "", signOut: () -&gt; Unit = {}, )</ID>
+    <ID>LongMethod:VentApp.kt$@Composable fun VentApp(allowLocalOrganizer: Boolean = false)</ID>
+    <ID>LongMethod:VentApp.kt$@Composable private fun OrganizerDashboard( ui: VentUiState, expanded: Boolean, dispatch: (VentAction) -&gt; Unit, )</ID>
+    <ID>LongMethod:VentApp.kt$@Composable private fun VentSurface( uiState: VentUiState, onAction: (VentAction) -&gt; Unit, expanded: Boolean, email: String, onSignOut: () -&gt; Unit, )</ID>
+    <ID>LongMethod:VentViewModel.kt$VentViewModel$override fun onIntent(action: VentAction)</ID>
+    <ID>LongParameterList:AuthFlow.kt$( state: AuthUiState, onEmail: (String) -&gt; Unit, onCode: (String) -&gt; Unit, onRequest: () -&gt; Unit, onVerify: () -&gt; Unit, onBack: () -&gt; Unit, onEvent: (EventDto) -&gt; Unit, onDemo: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:OrganizerDialogs.kt$( initial: SessionDetails, close: () -&gt; Unit, creating: Boolean = false, eventDays: Int = 2, halls: List&lt;String&gt; = emptyList(), save: (SessionDetails) -&gt; Unit, )</ID>
+    <ID>LongParameterList:SessionStatus.kt$( details: SessionDetails, featured: Boolean, organizer: Boolean, bookmarked: Boolean, onBookmark: () -&gt; Unit, onOpen: () -&gt; Unit, onCheckIn: () -&gt; Unit, )</ID>
+    <ID>LongParameterList:SummitPassCard.kt$( eventTitle: String, attendee: String, modifier: Modifier = Modifier, compact: Boolean = false, demo: Boolean = false, token: String? = null, )</ID>
+    <ID>MagicNumber:AttendeeFiles.android.kt$1_048_576</ID>
+    <ID>MagicNumber:AttendeeFiles.android.kt$1_048_577</ID>
+    <ID>MagicNumber:AttendeeFiles.kt$1_048_576</ID>
+    <ID>MagicNumber:AttendeeFiles.kt$254</ID>
+    <ID>MagicNumber:AttendeeFiles.kt$5000</ID>
+    <ID>MagicNumber:AuthFlow.kt$0.4f</ID>
+    <ID>MagicNumber:AuthFlow.kt$10</ID>
+    <ID>MagicNumber:AuthFlow.kt$18f</ID>
+    <ID>MagicNumber:AuthFlow.kt$26f</ID>
+    <ID>MagicNumber:AuthFlow.kt$3</ID>
+    <ID>MagicNumber:AuthFlow.kt$30f</ID>
+    <ID>MagicNumber:AuthFlow.kt$315f</ID>
+    <ID>MagicNumber:AuthFlow.kt$4</ID>
+    <ID>MagicNumber:AuthFlow.kt$44f</ID>
+    <ID>MagicNumber:AuthFlow.kt$45f</ID>
+    <ID>MagicNumber:AuthFlow.kt$48f</ID>
+    <ID>MagicNumber:AuthFlow.kt$5</ID>
+    <ID>MagicNumber:AuthFlow.kt$6</ID>
+    <ID>MagicNumber:AuthFlow.kt$6f</ID>
+    <ID>MagicNumber:AuthFlow.kt$70f</ID>
+    <ID>MagicNumber:AuthFlow.kt$78f</ID>
+    <ID>MagicNumber:AuthFlow.kt$96f</ID>
+    <ID>MagicNumber:AuthFlow.kt$9f</ID>
+    <ID>MagicNumber:AuthFlow.kt$AuthViewModel$1_000</ID>
+    <ID>MagicNumber:AuthFlow.kt$AuthViewModel$6</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$.01f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$.4f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$.5f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$.6f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$1.5f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$2.5f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$2048f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$3</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$3f</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$4</ID>
+    <ID>MagicNumber:CanvasVenueMap.kt$5</ID>
+    <ID>MagicNumber:CheckInCamera.android.kt$.8f</ID>
+    <ID>MagicNumber:CheckInCamera.android.kt$3</ID>
+    <ID>MagicNumber:CheckInCamera.android.kt$4096</ID>
+    <ID>MagicNumber:CheckInCamera.android.kt$5</ID>
+    <ID>MagicNumber:CheckInCamera.android.kt$6</ID>
+    <ID>MagicNumber:CheckInCamera.android.kt$8</ID>
+    <ID>MagicNumber:CheckInCamera.wasmJs.kt$100</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$10</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$100</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$1000</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$11</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$12</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$160</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$3</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$300</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$4</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$60</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$8</ID>
+    <ID>MagicNumber:OrganizerDialogs.kt$9</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$.12f</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$.18f</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$.28f</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$.42f</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$.6f</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$1.4f</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$10</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$100</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$2_000</ID>
+    <ID>MagicNumber:OrganizerOperations.kt$4096</ID>
+    <ID>MagicNumber:PassAccess.kt$300_000</ID>
+    <ID>MagicNumber:ReminderNotifications.android.kt$160</ID>
+    <ID>MagicNumber:ReminderNotifications.android.kt$SessionReminderReceiver$160</ID>
+    <ID>MagicNumber:ReminderNotifications.ios.kt$1000.0</ID>
+    <ID>MagicNumber:ReminderNotifications.ios.kt$160</ID>
+    <ID>MagicNumber:ReminderNotifications.ios.kt$64</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$1_000L</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$23</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$5</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$50</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$60</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$600</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$61_000L</ID>
+    <ID>MagicNumber:ReminderTimeTest.kt$ReminderTimeTest$900_000L</ID>
+    <ID>MagicNumber:SeatLayout.kt$10</ID>
+    <ID>MagicNumber:SeatLayout.kt$8</ID>
+    <ID>MagicNumber:SeatMapHitTest.kt$SeatMapHitTest$20f</ID>
+    <ID>MagicNumber:SeatMapHitTest.kt$SeatMapHitTest$22f</ID>
+    <ID>MagicNumber:SeatMapHitTest.kt$SeatMapHitTest$24f</ID>
+    <ID>MagicNumber:SeatMapHitTest.kt$SeatMapHitTest$30f</ID>
+    <ID>MagicNumber:SeatMapHitTest.kt$SeatMapHitTest$40f</ID>
+    <ID>MagicNumber:SeatMapHitTest.kt$SeatMapHitTest$48f</ID>
+    <ID>MagicNumber:SeatSelectionScreen.kt$.33f</ID>
+    <ID>MagicNumber:SeatSelectionScreen.kt$.9f</ID>
+    <ID>MagicNumber:SeatSelectionScreen.kt$4</ID>
+    <ID>MagicNumber:SeatSelectionScreen.kt$5</ID>
+    <ID>MagicNumber:SessionClockTest.kt$SessionClockTest$720</ID>
+    <ID>MagicNumber:SessionImages.android.kt$135_000</ID>
+    <ID>MagicNumber:SessionImages.android.kt$16_384</ID>
+    <ID>MagicNumber:SessionImages.android.kt$180_000</ID>
+    <ID>MagicNumber:SessionImages.android.kt$45</ID>
+    <ID>MagicNumber:SessionImages.android.kt$65</ID>
+    <ID>MagicNumber:SessionImages.android.kt$85</ID>
+    <ID>MagicNumber:SessionImages.android.kt$8_000_000</ID>
+    <ID>MagicNumber:SessionImages.android.kt$8_000_001</ID>
+    <ID>MagicNumber:SessionImages.android.kt$960</ID>
+    <ID>MagicNumber:SessionImages.kt$12</ID>
+    <ID>MagicNumber:SessionImages.kt$9</ID>
+    <ID>MagicNumber:SessionReminders.android.kt$60</ID>
+    <ID>MagicNumber:SessionReminders.ios.kt$1000.0</ID>
+    <ID>MagicNumber:SessionReminders.ios.kt$60</ID>
+    <ID>MagicNumber:SessionReminders.kt$11</ID>
+    <ID>MagicNumber:SessionReminders.kt$12</ID>
+    <ID>MagicNumber:SessionReminders.kt$1440</ID>
+    <ID>MagicNumber:SessionReminders.kt$3</ID>
+    <ID>MagicNumber:SessionReminders.kt$59</ID>
+    <ID>MagicNumber:SessionReminders.kt$60</ID>
+    <ID>MagicNumber:SessionReminders.kt$60_000L</ID>
+    <ID>MagicNumber:SessionReminders.kt$720</ID>
+    <ID>MagicNumber:SessionStatus.kt$.6f</ID>
+    <ID>MagicNumber:SessionStatus.kt$4</ID>
+    <ID>MagicNumber:SessionsHome.kt$4</ID>
+    <ID>MagicNumber:StitchScreens.kt$10</ID>
+    <ID>MagicNumber:StitchScreens.kt$16</ID>
+    <ID>MagicNumber:StitchScreens.kt$1_048_576</ID>
+    <ID>MagicNumber:StitchScreens.kt$4</ID>
+    <ID>MagicNumber:StitchScreens.kt$5</ID>
+    <ID>MagicNumber:StitchScreens.kt$8</ID>
+    <ID>MagicNumber:SummitPassCard.kt$3</ID>
+    <ID>MagicNumber:SummitPassCard.kt$6</ID>
+    <ID>MagicNumber:SummitScreens.kt$.6f</ID>
+    <ID>MagicNumber:SummitScreens.kt$.71f</ID>
+    <ID>MagicNumber:SummitScreens.kt$3</ID>
+    <ID>MagicNumber:SummitScreens.kt$6</ID>
+    <ID>MagicNumber:SummitSession.kt$160</ID>
+    <ID>MagicNumber:SummitSession.kt$180_000</ID>
+    <ID>MagicNumber:SummitSession.kt$SummitSession$900000</ID>
+    <ID>MagicNumber:VentApiClient.kt$VentApiClient$4096</ID>
+    <ID>MagicNumber:VentApp.kt$15_000</ID>
+    <ID>MagicNumber:VentApp.kt$200</ID>
+    <ID>MagicNumber:VentApp.kt$250</ID>
+    <ID>MagicNumber:VentApp.kt$4</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$10</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$100</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$1000</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$300</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$5</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$5000</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$64</ID>
+    <ID>MagicNumber:VentViewModel.kt$VentViewModel$8</ID>
+    <ID>MagicNumber:VentViewModelTest.kt$VentViewModelTest$10</ID>
+    <ID>MagicNumber:VentViewModelTest.kt$VentViewModelTest$3</ID>
+    <ID>MagicNumber:VentViewModelTest.kt$VentViewModelTest$4</ID>
+    <ID>MagicNumber:VentViewModelTest.kt$VentViewModelTest$4_102_444_800_000L</ID>
+    <ID>MagicNumber:VentViewModelTest.kt$VentViewModelTest$5</ID>
+    <ID>MagicNumber:VentViewModelTest.kt$VentViewModelTest$64</ID>
+    <ID>MagicNumber:VentViewModelTest.kt$VentViewModelTest$65</ID>
+    <ID>MatchingDeclarationName:CanvasVenueMap.kt$MapSeat</ID>
+    <ID>MatchingDeclarationName:CheckInCamera.ios.kt$IosCameraBridge</ID>
+    <ID>MatchingDeclarationName:Spacing.kt$VentSpacing</ID>
+    <ID>MaxLineLength:AttendeeImportViewModel.kt$AttendeeImportViewModel$AttendeeImportIntent.Back -&gt; reduce { copy(stage = if (stage == ImportStage.REVIEW) ImportStage.MAPPING else ImportStage.LIST) }</ID>
+    <ID>MaxLineLength:AttendeeImportViewModel.kt$AttendeeImportViewModel$class</ID>
+    <ID>MaxLineLength:AuthFlow.kt$AuthUiState(step = AuthStep.CODE, email = "ada@company.com", error = "That code isn't right. 3 tries left.")</ID>
+    <ID>MaxLineLength:AuthFlow.kt$AuthViewModel$AuthUiState(step = AuthStep.CODE, email = email, localAttendee = true, signInGeneration = state.value.signInGeneration)</ID>
+    <ID>MaxLineLength:AuthFlow.kt$AuthViewModel$mutableState.update { it.copy(step = AuthStep.AUTHENTICATED, code = "", error = null, organizer = organizer) }</ID>
+    <ID>MaxLineLength:AuthFlow.kt$Button</ID>
+    <ID>MaxLineLength:AuthFlow.kt$CodeScreen(AuthUiState(step = AuthStep.CODE, error = "That code didn't match. Try again or request a new one."), {}, {}, {}, {})</ID>
+    <ID>MaxLineLength:AuthFlow.kt$IconButton(onBack, Modifier.minimumInteractiveComponentSize()) { Icon(Icons.Outlined.ArrowBack, "Change email") }</ID>
+    <ID>MaxLineLength:AuthFlow.kt$Image(painterResource(Res.drawable.event_poster_collage), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)</ID>
+    <ID>MaxLineLength:AuthFlow.kt$Row</ID>
+    <ID>MaxLineLength:AuthFlow.kt$Text(if (state.localAttendee) "Enter your code" else "Check your email", style = MaterialTheme.typography.headlineLarge)</ID>
+    <ID>MaxLineLength:AuthFlow.kt$Text(value.getOrNull(index)?.toString().orEmpty(), style = MaterialTheme.typography.titleLarge)</ID>
+    <ID>MaxLineLength:AuthFlow.kt$VentTheme(darkTheme = true) { EmailScreen(AuthUiState(email = "bad", error = "That email doesn't look right."), {}, {}) }</ID>
+    <ID>MaxLineLength:AuthFlow.kt$if (state.loading) CircularProgressIndicator(Modifier.size(spacing.xl), strokeWidth = spacing.xs) else Text("Send code")</ID>
+    <ID>MaxLineLength:AuthFlow.kt$if (state.loading) CircularProgressIndicator(Modifier.size(spacing.xl), strokeWidth = spacing.xs) else Text("Verify")</ID>
+    <ID>MaxLineLength:AuthFlow.kt$tint = if (state.error == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error</ID>
+    <ID>MaxLineLength:CanvasVenueMap.kt$OutlinedButton({ seatList = true }, Modifier.fillMaxWidth().heightIn(min = spacing.touch)) { Text("Choose seat by label") }</ID>
+    <ID>MaxLineLength:CanvasVenueMap.kt$pathEffect = if (blocked) PathEffect.dashPathEffect(floatArrayOf(gap / 2, gap / 2)) else null</ID>
+    <ID>MaxLineLength:CanvasVenueMap.kt$val enabled = ui.role == DemoRole.ORGANIZER || (ui.seatSelectionOpen &amp;&amp; seat.availability == SeatAvailability.AVAILABLE)</ID>
+    <ID>MaxLineLength:CanvasVenueMap.kt$val origin = Offset((viewport.width - mapSize.width * scale) / 2, (viewport.height - mapSize.height * scale) / 2) + pan</ID>
+    <ID>MaxLineLength:CanvasVenueMap.kt$val taken = seat.availability == SeatAvailability.BOOKED || seat.availability == SeatAvailability.RESERVED</ID>
+    <ID>MaxLineLength:CheckInCamera.android.kt$granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED</ID>
+    <ID>MaxLineLength:CheckInCamera.android.kt$mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)</ID>
+    <ID>MaxLineLength:CheckInCamera.ios.kt$Box(modifier, contentAlignment = Alignment.Center) { Text("Camera unavailable. Enter the check-in code manually.") }</ID>
+    <ID>MaxLineLength:OfflineDemoTest.kt$OfflineDemoTest$val debugAuth = AuthViewModel(VentApiClient("https://unhosted.invalid"), store, allowLocalOrganizer = true)</ID>
+    <ID>MaxLineLength:OrganizerDialogs.kt$Column</ID>
+    <ID>MaxLineLength:OrganizerDialogs.kt$Row</ID>
+    <ID>MaxLineLength:OrganizerDialogs.kt$Text(option, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:OrganizerDialogs.kt$Text(value.trim().ifBlank { label }, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)</ID>
+    <ID>MaxLineLength:OrganizerDialogs.kt$if</ID>
+    <ID>MaxLineLength:OrganizerDialogs.kt$if (imageError) Text("Could not open this image. Choose a smaller photo.", color = MaterialTheme.colorScheme.error)</ID>
+    <ID>MaxLineLength:OrganizerDialogs.kt${ save(QuestDefinition(title.trim(), kind, prompt.trim(), value, options, correct.trim().takeIf { kind == "Quiz" })) }</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$Button({ dispatch(VentAction.Navigate(VentScreen.WRAPPED)) }, Modifier.fillMaxWidth()) { Text("View event recap") }</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$Column(Modifier.fillMaxWidth().padding(space.lg), verticalArrangement = Arrangement.spacedBy(space.md), content = content)</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$IconButton</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Event title") }, singleLine = true)</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$Row</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$SummitPassCard(title.ifBlank { ui.eventTitle }, "Attendee name", Modifier.fillMaxWidth(), compact = true)</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$Text(label, Modifier.padding(horizontal = space.sm, vertical = space.xs), style = MaterialTheme.typography.labelSmall)</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$color = if (label == "Blocked seats" &amp;&amp; count &gt; 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$tint = if (verified == true) MaterialTheme.colorScheme.success else MaterialTheme.colorScheme.error</ID>
+    <ID>MaxLineLength:OrganizerOperations.kt$val statusColor = if (ui.pollPaused) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.success</ID>
+    <ID>MaxLineLength:PassBrightness.wasm.kt$"() =&gt; { if (document.fullscreenElement || !document.documentElement.requestFullscreen) return false; document.documentElement.requestFullscreen().catch(() =&gt; {}); return true; }"</ID>
+    <ID>MaxLineLength:PassBrightness.wasm.kt$@kotlin.js.JsFun("() =&gt; { if (document.fullscreenElement &amp;&amp; document.exitFullscreen) document.exitFullscreen().catch(() =&gt; {}); }")</ID>
+    <ID>MaxLineLength:ReminderNotifications.android.kt$ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED</ID>
+    <ID>MaxLineLength:ReminderNotifications.android.kt$SessionReminderReceiver$if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return</ID>
+    <ID>MaxLineLength:ReminderNotifications.android.kt$if</ID>
+    <ID>MaxLineLength:ReminderNotifications.android.kt$val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { notificationPermissionRevision++ }</ID>
+    <ID>MaxLineLength:ReminderNotifications.ios.kt$center</ID>
+    <ID>MaxLineLength:ReminderNotifications.ios.kt$if (!active.load()) center.removePendingNotificationRequestsWithIdentifiers(listOf(identifier))</ID>
+    <ID>MaxLineLength:ReminderNotifications.ios.kt$val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds.coerceAtLeast(1.0), false)</ID>
+    <ID>MaxLineLength:ReminderNotifications.wasm.kt$"() =&gt; { if ('Notification' in window &amp;&amp; Notification.permission === 'default') Notification.requestPermission().catch(() =&gt; {}); }"</ID>
+    <ID>MaxLineLength:SeatLayout.kt$availability = if (label in initiallyBookedSeats) SeatAvailability.BOOKED else SeatAvailability.AVAILABLE</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$"${uiState.venueRows.sumOf { it.seats.size }} seats · ${uiState.seatLayoutMode.name.lowercase()} layout"</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$"Row ${row.label}, ${row.seats.size} seats, ${row.seats.firstOrNull()?.tier?.name?.lowercase().orEmpty()}"</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$"Row ${uiState.selectedSeat.takeWhile(Char::isLetter)}, seat ${uiState.selectedSeat.dropWhile(Char::isLetter)}"</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$OutlinedButton({ onAction(VentAction.AddSeatRow) }, enabled = uiState.venueRows.size &lt; MAX_VENUE_ROWS) { Text("Add row") }</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$OutlinedButton({ onAction(VentAction.SaveLayoutDraft) }, Modifier.fillMaxWidth().height(space.action)) { Text("Save draft") }</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$Row</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$border = if (outlined) BorderStroke(MaterialTheme.spacing.xs / 4, MaterialTheme.colorScheme.outline) else null</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$if</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$if (uiState.layoutPublication == LayoutPublication.PUBLISHED) "Live: layout published" else "Draft: not published yet"</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$selected = uiState.seatEditMode == SeatEditMode.AVAILABILITY &amp;&amp; uiState.seatEditAvailability == availability</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$supportingContent = { Text(uiState.session.room + " · " + uiState.confirmedSeat.ifBlank { "Select a seat" }) }</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$trailingContent = { TextButton({ onAction(VentAction.Navigate(VentScreen.SCANNER)) }) { Text("Check in") } }</ID>
+    <ID>MaxLineLength:SeatSelectionScreen.kt$uiState.message?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary) }</ID>
+    <ID>MaxLineLength:SessionReminders.kt$if</ID>
+    <ID>MaxLineLength:SessionStatus.kt$border = BorderStroke(spacing.xs / 4, if (details.phase == SessionPhase.LIVE) scheme.tertiary else scheme.outline)</ID>
+    <ID>MaxLineLength:SessionStatus.kt$window = coordinates.findRootCoordinates().size.let { Size(it.width.toFloat(), it.height.toFloat()) }</ID>
+    <ID>MaxLineLength:SessionsHome.kt$halls = (SummitSession.entries + ui.sessionDetails.keys).map { ui.sessionDetails[it]?.room ?: it.room }.distinct()</ID>
+    <ID>MaxLineLength:SessionsHome.kt$if (sessions.isEmpty()) item { Text(if (search.isBlank()) "No sessions scheduled" else "No matching sessions") }</ID>
+    <ID>MaxLineLength:SessionsHome.kt$listOf(details.title, details.speaker, details.room).any { it.contains(search, ignoreCase = true) }</ID>
+    <ID>MaxLineLength:SessionsHome.kt$sessions.groupBy { sessionStartLabel(ui.sessionDetails[it]?.time ?: it.time) }</ID>
+    <ID>MaxLineLength:SessionsHome.kt$ui.sessionDetails[session] ?: SessionDetails(session.title, session.time, session.room, session.speaker)</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Box(contentAlignment = Alignment.Center) { Text(person.initials, color = MaterialTheme.colorScheme.primary) }</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Button({ reminder = true }, Modifier.fillMaxWidth().height(space.action)) { Text("Add reminder") }</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Column</ID>
+    <ID>MaxLineLength:StitchScreens.kt$DetailLine(Icons.Outlined.Chair, "ASSIGNED SEAT", uiState.confirmedSeat.ifBlank { "Not selected" })</ID>
+    <ID>MaxLineLength:StitchScreens.kt$IconButton(onBack) { Icon(Icons.Outlined.ArrowBack, "Back", tint = MaterialTheme.colorScheme.inverseOnSurface) }</ID>
+    <ID>MaxLineLength:StitchScreens.kt$IconButton({ onIntent(AttendeeImportIntent.StartImport) }) { Icon(Icons.Outlined.UploadFile, "Import attendees") }</ID>
+    <ID>MaxLineLength:StitchScreens.kt$IconButton({}) { Icon(Icons.Outlined.HelpOutline, "Help", tint = MaterialTheme.colorScheme.inverseOnSurface) }</ID>
+    <ID>MaxLineLength:StitchScreens.kt$OutlinedButton</ID>
+    <ID>MaxLineLength:StitchScreens.kt$OutlinedTextField("danir.@company.com", {}, Modifier.fillMaxWidth(), label = { Text("Work Email") }, isError = true)</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Row</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Surface</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Text("Row 47 · Invalid work email", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Text("Row 92 · Missing department", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:StitchScreens.kt$Text(uiState.sessionRatings[session]?.let { "Your rating: $it / 5" } ?: "Rate this session")</ID>
+    <ID>MaxLineLength:StitchScreens.kt$confirmButton = { Button({ add(input) }, enabled = attendeeEmails(input).isNotEmpty()) { Text("Save attendees") } }</ID>
+    <ID>MaxLineLength:StitchScreens.kt$drawLine(outline, Offset(corner / 2, size.height / 2), Offset(size.width - corner / 2, size.height / 2), corner / 16)</ID>
+    <ID>MaxLineLength:StitchScreens.kt$drawRoundRect(outline.copy(alpha = .35f), style = Stroke(width = corner / 12), cornerRadius = CornerRadius(corner / 2))</ID>
+    <ID>MaxLineLength:StitchScreens.kt$halls = (SummitSession.entries + uiState.sessionDetails.keys).map { uiState.sessionDetails[it]?.room ?: it.room }.distinct()</ID>
+    <ID>MaxLineLength:StitchScreens.kt$if (attendeeEmails(input).isEmpty()) Text("Add at least one email.", style = MaterialTheme.typography.labelLarge)</ID>
+    <ID>MaxLineLength:StitchScreens.kt$if (details.headerImage != null) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .82f)))</ID>
+    <ID>MaxLineLength:StitchScreens.kt$if (details.phase == SessionPhase.LIVE) SessionPhase.ENDED else SessionPhase.LIVE</ID>
+    <ID>MaxLineLength:StitchScreens.kt$if (person.access) AssistChip({}, { Text("Access") }, leadingIcon = { Icon(Icons.Outlined.Accessible, null) })</ID>
+    <ID>MaxLineLength:StitchScreens.kt$listOf(Offset.Zero, Offset(size.width, 0f), Offset(0f, size.height), Offset(size.width, size.height))</ID>
+    <ID>MaxLineLength:StitchScreens.kt$val details = uiState.sessionDetails[session] ?: SessionDetails(session.title, session.time, session.room, session.speaker)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Column</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.success)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Icon(Icons.Outlined.EmojiEvents, null, Modifier.size(space.heroIcon).align(Alignment.CenterHorizontally))</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.tertiary)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$PanelModel$is PanelIntent.Toggle -&gt; copy(flags = if (intent.value in flags) flags - intent.value else flags + intent.value)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Row</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Summary("11:30 AM · Hall B", "Zero-Trust Infrastructure for Multi-Agent AI", "Security &amp; operations")</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Summary("1:30 PM · Auditorium A", "Autonomous Data Pipelines at Scale", "Data platforms · Open seating")</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Summary("3:00 PM · Auditorium C", "Developer Velocity with Modern LLM Tooling", "Interactive workshop")</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Summary("Morning plenary keynote", "The AI-Native Enterprise Architecture", "10:00–11:15 AM · Auditorium A")</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Text("$earned points", Modifier.padding(space.xxl), style = MaterialTheme.typography.displaySmall)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Text("${quest.kind} · ${quest.points} points", style = MaterialTheme.typography.labelLarge)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Text("Device permissions control reminder delivery.", style = MaterialTheme.typography.labelLarge)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Text(if (screen == VentScreen.WRONG || screen == VentScreen.EXPIRED) "Scan again" else "Return to schedule")</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Text(reminderTimeLabel(timestamp), style = MaterialTheme.typography.labelLarge)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Text(ui.sessionDetails[ui.session]?.title ?: ui.session.title, style = MaterialTheme.typography.labelLarge)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$TextButton({ dispatch(VentAction.SetReminder(session, null)) }) { Text("Remove reminder") }</ID>
+    <ID>MaxLineLength:SummitScreens.kt$Tile(Icons.Outlined.EventAvailable, "Sessions", attended.size.toString(), Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:SummitScreens.kt$VentScreen.DUPLICATE -&gt; "Already checked in" to "Your existing attendance record is safe."</ID>
+    <ID>MaxLineLength:SummitScreens.kt$VentScreen.EXPIRED -&gt; "Check-in window closed" to "Morning plenary check-in closed at 9:30 AM."</ID>
+    <ID>MaxLineLength:SummitScreens.kt$colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$colors = SwitchDefaults.colors(checkedTrackColor = MaterialTheme.colorScheme.secondary)</ID>
+    <ID>MaxLineLength:SummitScreens.kt$draftPreferences = if (it) draftPreferences + key else draftPreferences - key</ID>
+    <ID>MaxLineLength:SummitScreens.kt$ui.questDefinitions.filter { ui.role == DemoRole.ORGANIZER || it.phase != QuestPhase.DRAFT }</ID>
+    <ID>MaxLineLength:SummitSession.kt$SummitSession$PIPELINES -&gt; SessionDetails("Autonomous Data Pipelines at Scale", "1:30 PM – 2:30 PM", "Auditorium A", "Alex Rivera")</ID>
+    <ID>MaxLineLength:SummitSession.kt$SummitSession$TOOLING -&gt; SessionDetails("Developer Velocity with Modern LLM Tooling", "3:00 PM – 4:00 PM", "Auditorium C", "Priya Sharma")</ID>
+    <ID>MaxLineLength:SyncingVentLocalStore.kt$SyncingVentLocalStore$if (latest.preferences() != preferences || latest.settings.preferencesPendingSync != pending) return@applyResult</ID>
+    <ID>MaxLineLength:Type.kt$bodyLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp)</ID>
+    <ID>MaxLineLength:Type.kt$bodyMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 16.sp, lineHeight = 24.sp)</ID>
+    <ID>MaxLineLength:Type.kt$bodySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 14.sp, lineHeight = 20.sp)</ID>
+    <ID>MaxLineLength:Type.kt$displayLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 40.sp)</ID>
+    <ID>MaxLineLength:Type.kt$displayMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 40.sp)</ID>
+    <ID>MaxLineLength:Type.kt$displaySmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Normal, fontSize = 32.sp, lineHeight = 40.sp)</ID>
+    <ID>MaxLineLength:Type.kt$headlineLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 32.sp)</ID>
+    <ID>MaxLineLength:Type.kt$headlineMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 32.sp)</ID>
+    <ID>MaxLineLength:Type.kt$headlineSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 24.sp, lineHeight = 32.sp)</ID>
+    <ID>MaxLineLength:Type.kt$labelLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)</ID>
+    <ID>MaxLineLength:Type.kt$labelMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)</ID>
+    <ID>MaxLineLength:Type.kt$labelSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)</ID>
+    <ID>MaxLineLength:Type.kt$titleLarge = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 26.sp)</ID>
+    <ID>MaxLineLength:Type.kt$titleMedium = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 18.sp, lineHeight = 26.sp)</ID>
+    <ID>MaxLineLength:Type.kt$titleSmall = TextStyle(fontFamily = FontFamily.Default, fontWeight = FontWeight.Medium, fontSize = 14.sp, lineHeight = 20.sp)</ID>
+    <ID>MaxLineLength:VentApiClient.kt$VentApiClient$override suspend fun isOrganizer(): Boolean</ID>
+    <ID>MaxLineLength:VentApp.kt$)</ID>
+    <ID>MaxLineLength:VentApp.kt$?:</ID>
+    <ID>MaxLineLength:VentApp.kt$Column</ID>
+    <ID>MaxLineLength:VentApp.kt$Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))</ID>
+    <ID>MaxLineLength:VentApp.kt$Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))</ID>
+    <ID>MaxLineLength:VentApp.kt$Triple(VentScreen.SCHEDULE, "Sessions and seating", "Review session details and manage seat layouts")</ID>
+    <ID>MaxLineLength:VentApp.kt$colors = ListItemDefaults.colors(containerColor = androidx.compose.ui.graphics.Color.Transparent)</ID>
+    <ID>MaxLineLength:VentApp.kt$if (!inOperations) VentRail(items, uiState.screen, { onAction(VentAction.Navigate(it)) }, uiState.role)</ID>
+    <ID>MaxLineLength:VentApp.kt$scaleIn(tween(250, easing = FastOutSlowInEasing), initialScale = .88f, transformOrigin = motion.origin)</ID>
+    <ID>MaxLineLength:VentApp.kt$val blocked = ui.venueRows.sumOf { row -&gt; row.seats.count { it.availability == SeatAvailability.BLOCKED } }</ID>
+    <ID>MaxLineLength:VentApp.kt$val details = ui.sessionDetails[session] ?: SessionDetails(session.title, session.time, session.room, session.speaker)</ID>
+    <ID>MaxLineLength:VentApp.kt$val selected = if (uiState.screen == VentScreen.SETUP) VentScreen.PROFILE else uiState.screen</ID>
+    <ID>MaxLineLength:VentApp.kt$viewModel</ID>
+    <ID>MaxLineLength:VentLocalStore.android.kt$RoomVentLocalStore$VentLocalState(it.confirmedSeat, it.checkedIn, it.organizerMode, Json.decodeFromString&lt;SummitSettings&gt;(it.settings))</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$SeatEditMode.AVAILABILITY -&gt; seat.copy(availability = state.seatEditAvailability)</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$if</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$if (label == state.confirmedSeat || label in state.seatAssignments[state.session].orEmpty().values) return@update state</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$if (state.role == DemoRole.ORGANIZER) state.copy(seatEditAvailability = availability, message = null) else state</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$it.copy(confirmedSeat = it.selectedSeat, seatAssignments = assignments, message = "Seat changed to ${it.selectedSeat}")</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$it.questResponses + (accountEmail to (responses + (quest.title to action.answer)))</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$message = if (publication == LayoutPublication.PUBLISHED) "Seat layout published" else "Seat layout saved as draft"</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$message = if (role == DemoRole.ORGANIZER) "Organizer workspace active" else "Attendee experience active"</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$mutableState.update { it.copy(message = "Remove a reminder before adding another (64 maximum).") }</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$mutableState.update { it.copy(sessionDetails = updated + (action.session to details.copy(phase = action.phase))) }</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$preferences = if (action.timestamp == null) it.preferences else it.preferences + "Session reminders"</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$private val writes = kotlinx.coroutines.channels.Channel&lt;VentLocalState&gt;(kotlinx.coroutines.channels.Channel.UNLIMITED)</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$saved.settings.seatAssignments[saved.settings.session]?.get(accountEmail) ?: saved.confirmedSeat</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$state.copy(venueRows = reordered, layoutPublication = LayoutPublication.DRAFT, message = "Row ${state.editingRowLabel} moved")</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$state.seatAssignments[state.session].orEmpty().any { (email, seat) -&gt; email != accountEmail &amp;&amp; seat == state.selectedSeat }</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$state.seatAssignments[state.session].orEmpty().none { (email, seat) -&gt; email != accountEmail &amp;&amp; seat == label }</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$val assignedSeat = if (before.role == DemoRole.ATTENDEE) before.seatAssignments[action.session]?.get(accountEmail) else null</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$val role = if ((startAsOrganizer || saved.organizerMode) &amp;&amp; !attendeeOnly) DemoRole.ORGANIZER else DemoRole.ATTENDEE</ID>
+    <ID>MaxLineLength:VentViewModel.kt$VentViewModel$val tier = if ((target.seats.firstOrNull()?.tier ?: SeatTier.STANDARD) == SeatTier.VIP) SeatTier.STANDARD else SeatTier.VIP</ID>
+    <ID>MaxLineLength:VentViewModelTest.kt$VentViewModelTest$(1..65).forEach { index -&gt; model.onAction(VentAction.SetReminder(SummitSession("LOCAL_$index"), 4_102_444_800_000L)) }</ID>
+    <ID>MaxLineLength:VentViewModelTest.kt$VentViewModelTest$model.onAction(VentAction.CreateSession(SessionDetails("Day three talk", "10:00 AM – 11:00 AM", "Hall A", "Speaker", day = 3)))</ID>
+    <ID>MaxLineLength:VentViewModelTest.kt$VentViewModelTest$model.onAction(VentAction.CreateSession(SessionDetails("Talk $index", "10:00 AM – 11:00 AM", "Hall A", "Speaker")))</ID>
+    <ID>NestedBlockDepth:SessionImages.android.kt$private fun encodeHeader(bytes: ByteArray): String?</ID>
+    <ID>NestedBlockDepth:VentViewModel.kt$VentViewModel$override fun onIntent(action: VentAction)</ID>
+    <ID>ReturnCount:AuthFlow.kt$AuthViewModel$fun verify()</ID>
+    <ID>ReturnCount:OrganizerDialogs.kt$internal fun validSessionTimeRange(value: String): Boolean</ID>
+    <ID>ReturnCount:SessionImages.android.kt$private fun encodeHeader(bytes: ByteArray): String?</ID>
+    <ID>TooManyFunctions:AuthFlow.kt$app.vent.AuthFlow.kt</ID>
+    <ID>TooManyFunctions:OrganizerOperations.kt$app.vent.OrganizerOperations.kt</ID>
+    <ID>TooManyFunctions:StitchScreens.kt$app.vent.StitchScreens.kt</ID>
+    <ID>TooManyFunctions:VentApiClient.kt$VentApi</ID>
+    <ID>TooManyFunctions:VentApiClient.kt$VentApiClient : VentApi</ID>
+    <ID>TooManyFunctions:VentApp.kt$app.vent.VentApp.kt</ID>
+    <ID>TooManyFunctions:VentViewModel.kt$VentViewModel : MviViewModel</ID>
+    <ID>UnusedParameter:VentApp.kt$title: String</ID>
+    <ID>UnusedPrivateMember:OrganizerOperations.kt$@Composable private fun PalettePreview(scheme: ColorScheme)</ID>
+    <ID>UnusedPrivateMember:StitchScreens.kt$@Composable private fun AttendeeList( state: AttendeeImportState, onIntent: (AttendeeImportIntent) -&gt; Unit, )</ID>
+    <ID>UnusedPrivateMember:StitchScreens.kt$@Composable private fun ColumnMapping( onClose: () -&gt; Unit, onReview: () -&gt; Unit, )</ID>
+    <ID>UnusedPrivateMember:StitchScreens.kt$@Composable private fun ImportReview( onBack: () -&gt; Unit, onDone: () -&gt; Unit, )</ID>
+    <ID>UnusedPrivateMember:StitchScreens.kt$@Composable private fun SessionDetailRow( title: String, detail: String, status: String, onClick: () -&gt; Unit, )</ID>
+    <ID>UnusedPrivateMember:VentApp.kt$@Composable private fun CheckInBottomBar( items: List&lt;NavItem&gt;, selected: VentScreen, navigate: (VentScreen) -&gt; Unit, )</ID>
+    <ID>UnusedPrivateMember:VentApp.kt$@Composable private fun Metric( value: String, label: String, modifier: Modifier = Modifier, )</ID>
+    <ID>UnusedPrivateMember:VentApp.kt$@Composable private fun SectionTitle( title: String, trailing: String, )</ID>
+    <ID>UnusedPrivateProperty:SessionsHome.kt$val sessionBorder = BorderStroke(space.xs / 4, scheme.outline)</ID>
+    <ID>UnusedPrivateProperty:SessionsHome.kt$val sessionColors = CardDefaults.cardColors(scheme.surface, scheme.onSurface)</ID>
+    <ID>UnusedPrivateProperty:SessionsHome.kt$val sessionShadow = Modifier</ID>
+    <ID>WildcardImport:AuthCodeErrorTest.kt$import app.vent.api.*</ID>
+    <ID>WildcardImport:AuthFlow.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:AuthFlow.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:CanvasVenueMap.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:CanvasVenueMap.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:CanvasVenueMap.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:CheckInCamera.wasmJs.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:EventIcons.kt$import app.vent.composeapp.generated.resources.*</ID>
+    <ID>WildcardImport:OrganizerDialogs.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:OrganizerDialogs.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:OrganizerDialogs.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:OrganizerOperations.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:OrganizerOperations.kt$import androidx.compose.material.icons.outlined.*</ID>
+    <ID>WildcardImport:OrganizerOperations.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:OrganizerOperations.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:PassAccess.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:ReminderNotifications.android.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:ReminderNotifications.ios.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:ReminderNotifications.ios.kt$import platform.UserNotifications.*</ID>
+    <ID>WildcardImport:ReminderNotifications.wasm.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:SessionMotion.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:SessionReminders.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:SessionReminders.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:SessionReminders.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:SessionStatus.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:SessionStatus.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:SessionStatus.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:SessionsHome.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:SessionsHome.kt$import androidx.compose.material.icons.outlined.*</ID>
+    <ID>WildcardImport:SessionsHome.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:SessionsHome.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:SessionsHome.kt$import app.vent.composeapp.generated.resources.*</ID>
+    <ID>WildcardImport:SummitPassCard.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:SummitScreens.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:SummitScreens.kt$import androidx.compose.material.icons.outlined.*</ID>
+    <ID>WildcardImport:SummitScreens.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:SummitScreens.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:SummitScreens.kt$import app.vent.composeapp.generated.resources.*</ID>
+    <ID>WildcardImport:VentApiClient.kt$import app.vent.api.*</ID>
+    <ID>WildcardImport:VentApp.kt$import androidx.compose.foundation.layout.*</ID>
+    <ID>WildcardImport:VentApp.kt$import androidx.compose.material.icons.filled.*</ID>
+    <ID>WildcardImport:VentApp.kt$import androidx.compose.material.icons.outlined.*</ID>
+    <ID>WildcardImport:VentApp.kt$import androidx.compose.material3.*</ID>
+    <ID>WildcardImport:VentApp.kt$import androidx.compose.runtime.*</ID>
+    <ID>WildcardImport:VentLocalStore.kt$import app.vent.*</ID>
+  </CurrentIssues>
+</SmellBaseline>

@@ -10,7 +10,13 @@ import androidx.compose.runtime.DisposableEffect
 )
 private external fun enterPassFullscreen(): Boolean
 
-@kotlin.JsFun("() => { if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {}); }")
+@kotlin.JsFun(
+    """() => {
+        if (document.fullscreenElement && document.exitFullscreen) {
+            document.exitFullscreen().catch(() => {});
+        }
+    }""",
+)
 private external fun leavePassFullscreen()
 
 @Composable

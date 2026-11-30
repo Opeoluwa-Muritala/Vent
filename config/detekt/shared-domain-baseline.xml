@@ -1,0 +1,35 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$.04045</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$.05</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$.055</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$.0722</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$.2126</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$.7152</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$0x000000FF</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$0x00FF0000</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$1.055</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$12</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$12.92</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$16</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$2.4</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$255</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$255.0</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$32</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$4.5</ID>
+    <ID>MagicNumber:EventPalette.kt$EventPalette$8</ID>
+    <ID>MagicNumber:EventPaletteTest.kt$EventPaletteTest$4.5</ID>
+    <ID>MagicNumber:Rules.kt$LayoutValidator$1.5</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$114</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$150_000</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$16</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$255</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$299</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$587</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$8</ID>
+    <ID>MagicNumber:Rules.kt$SeedPalette$80</ID>
+    <ID>MagicNumber:RulesTest.kt$RulesTest$3.0</ID>
+  </CurrentIssues>
+</SmellBaseline>

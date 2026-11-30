@@ -1,4 +1,9 @@
+naming:
+  FunctionNaming:
+    ignoreAnnotated: ['Composable']
 style:
+  UnusedPrivateMember:
+    ignoreAnnotated: ['Preview']
   ForbiddenComment:
     active: true
     comments:

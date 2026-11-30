@@ -5,6 +5,9 @@ plugins {
     alias(libs.plugins.ktlint)
     alias(libs.plugins.detekt)
 }
+detekt {
+    baseline = rootProject.file("config/detekt/shared-domain-baseline.xml")
+}
 kotlin {
     jvmToolchain(if (rootProject.name == "server") JavaVersion.current().majorVersion.toInt() else 17)
     jvm()
