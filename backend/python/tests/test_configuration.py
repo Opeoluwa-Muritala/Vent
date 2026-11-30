@@ -16,6 +16,28 @@ def test_requires_secret_and_postgres_tls():
         create_app({"SECRET_KEY": "x" * 64, "DATABASE_URL": "sqlite://"})
 
 
+def test_wsgi_entrypoint_starts_and_answers_browser_preflight(app, monkeypatch):
+    import runpy
+    from pathlib import Path
+
+    monkeypatch.setattr(vent_backend, "create_app", lambda: app)
+    entrypoint = runpy.run_path(str(Path(__file__).resolve().parents[1] / "wsgi.py"))
+    response = (
+        entrypoint["app"]
+        .test_client()
+        .options(
+            "/api/v1/auth/otp/request",
+            headers={
+                "Origin": "http://localhost:8080",
+                "Access-Control-Request-Method": "POST",
+                "Access-Control-Request-Headers": "Content-Type",
+            },
+        )
+    )
+    assert response.status_code == 200
+    assert response.headers["Access-Control-Allow-Origin"] == "http://localhost:8080"
+
+
 def test_migrations_upgrade_and_downgrade(app, monkeypatch):
     from pathlib import Path
 

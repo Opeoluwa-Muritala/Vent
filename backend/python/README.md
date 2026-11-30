@@ -36,6 +36,30 @@ For deployment, set environment variables through your host and use a production
 
 Migrations are explicit; starting the service never creates tables. Run them once before rolling out application workers. The frozen `migrations/initial_schema.py` records the first schema; future schema changes require new Alembic revisions.
 
+## Vercel deployment
+
+Set the Vercel project's **Root Directory** to `backend/python` and use the
+**Flask** framework preset. `pyproject.toml` declares every runtime dependency,
+including `python-dotenv`, selects Python 3.13, and specifies `wsgi:app` as the
+entrypoint. `requirements.txt` remains available for pip-based local/Railway
+installs. Keep their runtime dependency lists synchronized.
+
+After updating the project settings, redeploy the latest commit with the build
+cache disabled if a previous deployment omitted dependencies. A runtime
+`ModuleNotFoundError: No module named 'dotenv'` means dependency installation
+failed or the wrong deployment root/manifest was used; SQL changes cannot fix
+that import error.
+
+Set `SECRET_KEY` (32+ characters), `DATABASE_URL` (PostgreSQL with TLS), and
+`ALLOWED_ORIGINS=https://vent.up.railway.app` in Vercel's production environment.
+Preserve any other browser origins as a comma-separated list. Apply the Flask
+Alembic migrations separately: the Ktor `users`/`events` tables do not substitute
+for `vent_py_users`/`vent_py_events`.
+
+Verify `GET /api/v1/health` returns 200, then check the browser's
+`OPTIONS /api/v1/auth/otp/request` before testing email delivery. Do not disable
+authentication or allow all origins to work around a function startup failure.
+
 ## API workflow
 
 All paths below begin with `/api/v1`. Authenticated calls require `Authorization: Bearer <accessToken>`; cookies are not used.

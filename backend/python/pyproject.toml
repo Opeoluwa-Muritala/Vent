@@ -1,3 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vent-backend"
+version = "0.1.0"
+description = "Vent event API with Neon PostgreSQL and private image storage"
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "Flask>=3.1,<4",
+    "SQLAlchemy>=2.0,<3",
+    "psycopg[binary]>=3.2,<4",
+    "PyJWT>=2.10,<3",
+    "alembic>=1.14,<2",
+    "python-dotenv>=1.0,<2",
+    "waitress>=3.0,<4",
+    "boto3>=1.40,<2",
+    "Pillow>=12,<13",
+]
+
+[tool.setuptools.packages.find]
+include = ["vent_backend*"]
+
+[tool.vercel]
+entrypoint = "wsgi:app"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
