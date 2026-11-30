@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -298,18 +299,30 @@ fun AuthFlow(
                 Modifier.verticalScroll(rememberScrollState()).padding(spacing.xxl),
                 verticalArrangement = Arrangement.spacedBy(spacing.md),
             ) {
-                OutlinedTextField(
+                Text("Email address", style = MaterialTheme.typography.labelLarge)
+                TextField(
                     state.email,
                     onEmail,
-                    Modifier.fillMaxWidth().heightIn(min = spacing.action),
-                    label = { Text("Email") },
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.action)
+                        .semantics { contentDescription = "Email address" },
+                    placeholder = { Text("you@example.com") },
                     leadingIcon = { Icon(painterResource(app.vent.ui.theme.EventIcons.mail), null) },
-                    shape = MaterialTheme.shapes.small,
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = MaterialTheme.colorScheme.secondary),
+                    shape = MaterialTheme.shapes.medium,
+                    colors =
+                        TextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            focusedIndicatorColor = MaterialTheme.colorScheme.secondary,
+                            unfocusedIndicatorColor = MaterialTheme.colorScheme.outlineVariant,
+                            cursorColor = MaterialTheme.colorScheme.secondary,
+                        ),
                     singleLine = true,
                     enabled = !state.loading,
                     isError = state.error != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { if (!state.loading) onSubmit() }),
                 )
                 state.error?.let { ErrorText(it) }
                 Button(onSubmit, Modifier.fillMaxWidth().height(spacing.action), enabled = !state.loading) {
@@ -362,73 +375,84 @@ internal fun VentMark(
 ) {
     val spacing = MaterialTheme.spacing
     Scaffold(topBar = {
-        Box(Modifier.safeDrawingPadding().padding(top = spacing.lg)) {
-            IconButton(onBack, Modifier.minimumInteractiveComponentSize()) { Icon(Icons.Outlined.ArrowBack, "Change email") }
+        Box(Modifier.fillMaxWidth().safeDrawingPadding(), contentAlignment = Alignment.TopCenter) {
+            Box(
+                Modifier.widthIn(max = spacing.compactBreakpoint).fillMaxWidth().padding(top = spacing.lg),
+            ) {
+                IconButton(onBack, Modifier.minimumInteractiveComponentSize()) { Icon(Icons.Outlined.ArrowBack, "Change email") }
+            }
         }
     }) { insets ->
-        Column(
+        Box(
             Modifier
                 .fillMaxSize()
                 .padding(insets)
-                .imePadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = spacing.xxl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                .imePadding(),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            Spacer(Modifier.height(spacing.xxl))
-            Surface(
-                Modifier.size(spacing.heroIcon),
-                shape = CircleShape,
-                border = BorderStroke(spacing.xs / 4, MaterialTheme.colorScheme.tertiary),
+            Column(
+                Modifier
+                    .widthIn(max = spacing.compactBreakpoint)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = spacing.xxl),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(spacing.lg),
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        painterResource(app.vent.ui.theme.EventIcons.mailOpen),
-                        "Email sent",
-                        tint = if (state.error == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
-                    )
+                Spacer(Modifier.height(spacing.xxl))
+                Surface(
+                    Modifier.size(spacing.heroIcon),
+                    shape = CircleShape,
+                    border = BorderStroke(spacing.xs / 4, MaterialTheme.colorScheme.tertiary),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            painterResource(app.vent.ui.theme.EventIcons.mailOpen),
+                            "Email sent",
+                            tint = if (state.error == null) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                        )
+                    }
                 }
-            }
-            Text(if (state.localAttendee) "Enter your code" else "Check your email", style = MaterialTheme.typography.headlineLarge)
-            Text(
-                if (state.localAttendee) {
-                    "Enter the six-digit on-device code."
-                } else {
-                    "If ${state.email} is registered, we sent a 6-digit code. It expires in 10 minutes."
-                },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            SignInCodeField(state.code, onCode, enabled = !state.loading, isError = state.error != null)
-            state.error?.let { ErrorText(it) }
-            Button(onVerify, Modifier.fillMaxWidth().height(spacing.action), enabled = state.code.length == 6 && !state.loading) {
-                if (state.loading) CircularProgressIndicator(Modifier.size(spacing.xl), strokeWidth = spacing.xs) else Text("Verify")
-            }
-            if (state.code.length < 6) {
+                Text(if (state.localAttendee) "Enter your code" else "Check your email", style = MaterialTheme.typography.headlineLarge)
                 Text(
-                    "Enter all six digits to continue.",
-                    style = MaterialTheme.typography.labelLarge,
+                    if (state.localAttendee) {
+                        "Enter the six-digit on-device code."
+                    } else {
+                        "If ${state.email} is registered, we sent a 6-digit code. It expires in 10 minutes."
+                    },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-            }
-            if (!state.localAttendee) {
-                TextButton(onResend, enabled = !state.loading && state.resendSeconds == 0) {
+                SignInCodeField(state.code, onCode, enabled = !state.loading, isError = state.error != null)
+                state.error?.let { ErrorText(it) }
+                Button(onVerify, Modifier.fillMaxWidth().height(spacing.action), enabled = state.code.length == 6 && !state.loading) {
+                    if (state.loading) CircularProgressIndicator(Modifier.size(spacing.xl), strokeWidth = spacing.xs) else Text("Verify")
+                }
+                if (state.code.length < 6) {
                     Text(
-                        if (state.resendSeconds >
-                            0
-                        ) {
-                            "Resend code in 0:${state.resendSeconds.toString().padStart(2, '0')}"
-                        } else {
-                            "Send a new code"
-                        },
+                        "Enter all six digits to continue.",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                if (!state.localAttendee) {
+                    TextButton(onResend, enabled = !state.loading && state.resendSeconds == 0) {
+                        Text(
+                            if (state.resendSeconds >
+                                0
+                            ) {
+                                "Resend code in 0:${state.resendSeconds.toString().padStart(2, '0')}"
+                            } else {
+                                "Send a new code"
+                            },
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Wrong email?")
+                    TextButton(onBack) { Text("Change it") }
+                }
+                Spacer(Modifier.height(spacing.xxl))
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("Wrong email?")
-                TextButton(onBack) { Text("Change it") }
-            }
-            Spacer(Modifier.height(spacing.xxl))
         }
     }
 }
@@ -556,6 +580,40 @@ private fun CodeErrorDarkPreview() {
     VentTheme(darkTheme = true) {
         CodeScreen(
             AuthUiState(step = AuthStep.CODE, email = "ada@company.com", error = "That code isn't right. 3 tries left."),
+            {},
+            {},
+            {},
+            {},
+        )
+    }
+}
+
+@Preview(widthDp = 1280, heightDp = 800)
+@Composable
+private fun EmailDesktopPreview() {
+    VentTheme(darkTheme = false) { EmailScreen(AuthUiState(email = "ada@company.com"), {}, {}) }
+}
+
+@Preview(widthDp = 1280, heightDp = 800)
+@Composable
+private fun EmailDesktopDarkPreview() {
+    VentTheme(darkTheme = true) { EmailScreen(AuthUiState(email = "ada@company.com"), {}, {}) }
+}
+
+@Preview(widthDp = 1280, heightDp = 800)
+@Composable
+private fun CodeDesktopPreview() {
+    VentTheme(darkTheme = false) {
+        CodeScreen(AuthUiState(step = AuthStep.CODE, email = "ada@company.com", code = "123456"), {}, {}, {}, {})
+    }
+}
+
+@Preview(widthDp = 1280, heightDp = 800)
+@Composable
+private fun CodeDesktopDarkPreview() {
+    VentTheme(darkTheme = true) {
+        CodeScreen(
+            AuthUiState(step = AuthStep.CODE, email = "ada@company.com", code = "123456", loading = true),
             {},
             {},
             {},
