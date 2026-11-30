@@ -26,7 +26,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -196,13 +195,13 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
         ) {
             ProvideAttendeePass(api, authState.events.firstOrNull()) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val expanded = maxWidth >= 720.dp
+                    val expanded = maxWidth >= MaterialTheme.spacing.detailBreakpoint
                     if (expanded) {
                         Row(Modifier.fillMaxSize()) {
                             if (!inOperations) VentRail(items, uiState.screen, { onAction(VentAction.Navigate(it)) }, uiState.role)
                             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                    Box(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = 1200.dp)) {
+                                    Box(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = MaterialTheme.spacing.contentMax)) {
                                         VentSurface(uiState, onAction, true, authState.email, authViewModel::signOut)
                                     }
                                 }
@@ -568,8 +567,8 @@ private fun OrganizerStatusTile(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-        Column(Modifier.padding(20.dp)) {
+    Surface(modifier, shape = RoundedCornerShape(MaterialTheme.spacing.lg), color = MaterialTheme.colorScheme.secondaryContainer) {
+        Column(Modifier.padding(MaterialTheme.spacing.xl)) {
             Text(
                 value,
                 style = MaterialTheme.typography.headlineMedium,
@@ -640,9 +639,9 @@ private fun NavigationGlyph(item: NavItem) {
 ) {
     NavigationRail(header = {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(MaterialTheme.spacing.lg))
             VentMark(MaterialTheme.colorScheme.primary, Modifier.size(MaterialTheme.spacing.touch))
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(MaterialTheme.spacing.xxl))
         }
     }) {
         items.forEach { item ->
@@ -666,6 +665,6 @@ private fun NavigationGlyph(item: NavItem) {
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(MaterialTheme.spacing.lg))
     }
 }
