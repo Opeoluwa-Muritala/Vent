@@ -46,6 +46,10 @@ dependencies {
     testImplementation(libs.embedded.postgres)
 }
 tasks.test { useJUnitPlatform() }
+
+detekt {
+    baseline = rootProject.file("config/detekt/server-baseline.xml")
+}
 tasks.register<JavaExec>("seed") {
     group = "application"
     description = "Idempotently seeds the Vent demo"
