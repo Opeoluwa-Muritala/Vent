@@ -17,6 +17,7 @@ plugins {
 ktlint {
     filter {
         exclude("**/build/**")
+        exclude { "build" in it.file.toPath().map { segment -> segment.toString() } }
     }
 }
 
@@ -141,9 +142,11 @@ val detektDesign =
     tasks.register("detektDesign") {
         group = "verification"
         description = "Checks Vent UI source for design-system violations."
+        val designRootDirectory = rootDir
+        inputs.files(fileTree("src") { include("**/*.kt") })
         doLast {
             val themeSegment = "ui${File.separator}theme"
-            val sources = fileTree("src") { include("**/*.kt") }
+            val sources = inputs.files
             val rules =
                 mapOf(
                     "hardcoded dp" to Regex("""\b\d+\.dp\b"""),
@@ -160,7 +163,7 @@ val detektDesign =
                         rules.forEach { (label, regex) ->
                             regex.findAll(text).forEach { match ->
                                 val line = text.take(match.range.first).count { it == '\n' } + 1
-                                add("${source.relativeTo(rootDir)}:$line [$label] ${match.value}")
+                                add("${source.relativeTo(designRootDirectory)}:$line [$label] ${match.value}")
                             }
                         }
                     }

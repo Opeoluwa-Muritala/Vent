@@ -34,8 +34,8 @@ internal actual fun BindPlatformReminders(
                         val seconds = (timestamp - now) / 1000.0
                         if (seconds > 0 && active.load()) {
                             val content = UNMutableNotificationContent()
-                            content.title = "Events reminder"
-                            content.body = titles[key].orEmpty().take(160)
+                            content.setTitle("Events reminder")
+                            content.setBody(titles[key].orEmpty().take(160))
                             val trigger = UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds.coerceAtLeast(1.0), false)
                             val identifier = "events.reminder.$key"
                             center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(identifier, content, trigger)) {
