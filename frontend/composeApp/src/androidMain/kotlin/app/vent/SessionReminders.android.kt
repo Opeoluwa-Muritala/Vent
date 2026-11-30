@@ -6,5 +6,10 @@ internal actual fun localMinuteOfDay(): Int {
 }
 
 internal actual fun reminderTimeLabel(timestamp: Long): String =
-    java.time.Instant.ofEpochMilli(timestamp).atZone(java.time.ZoneId.systemDefault())
-        .format(java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.SHORT))
+    java.time.Instant
+        .ofEpochMilli(timestamp)
+        .atZone(java.time.ZoneId.systemDefault())
+        .format(
+            java.time.format.DateTimeFormatter
+                .ofLocalizedDateTime(java.time.format.FormatStyle.SHORT),
+        )
