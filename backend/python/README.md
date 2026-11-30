@@ -1,6 +1,12 @@
 # Vent Flask backend
 
-Independent Python 3.13 API in `backend/python/`, backed by Neon PostgreSQL. Routes use the camelCase JSON contracts in `shared-api/`. Tables have a `vent_py_` prefix so they can coexist with the Ktor server. Existing Ktor data is **not** automatically migrated. The frontend must point at this service's base URL; no frontend source changes are included here.
+Python 3.13 API in `backend/python/`, backed by the **same Neon database and
+Flyway-managed tables as Ktor**. It uses the existing `users`, `user_roles`,
+`events`, `sessions`, `seats`, `bookings`, `polls`, `quests`, `otp_codes`,
+`refresh_tokens`, `user_preferences`, and `event_images` rows directly. UUIDs
+and existing account roles are preserved. Application startup never creates,
+copies, clears, or reseeds domain data. Routes use the camelCase contracts in
+`shared-api/`.
 
 ## Setup on Windows
 
@@ -15,16 +21,18 @@ Copy-Item backend/python/.env.example backend/python/.env
 Edit `backend/python/.env`:
 
 - Set `DATABASE_URL` to your Neon connection string. Keep `sslmode=require` or stricter and `channel_binding=require` from the Neon console. Both pooled and direct Neon URLs are supported. Use a direct connection for migration administration when possible.
-- Generate `SECRET_KEY` with `python -c "import secrets; print(secrets.token_hex(32))"`. Keep it stable across workers and deployments.
+- Set `JWT_SECRET` to the same signing secret used by Ktor (32+ characters).
+  `SECRET_KEY` is accepted as a fallback for existing Flask deployments. Matching
+  secrets let the APIs share OTP hashes, JWT validation and signed passes.
 - Set `ORGANIZER_EMAILS` to the email addresses permitted to create their first event. There is no public role escalation endpoint. Creating an event assigns its creator the organizer membership for that event.
 - Set `ALLOWED_ORIGINS` to comma-separated browser origins. Native clients use bearer tokens without an Origin header.
 - `EMAIL_SERVICE_URL` defaults to `https://emailope.vercel.app/`, matching FieldCRM. The server POSTs JSON `{to, subject, text, html}` with a 15-second timeout. **No email token or Authorization header is used.** Redirects are rejected, and failed delivery returns 503. Codes are never logged or returned by the API.
 
-Run migrations and start the API from its folder:
+Use the existing database managed by the Ktor/Flyway deployment, then start the
+API from its folder:
 
 ```powershell
 Set-Location backend/python
-.venv/Scripts/python.exe -m alembic upgrade head
 .venv/Scripts/python.exe -m flask --app wsgi:app run --host 127.0.0.1 --port 8000
 ```
 
@@ -34,7 +42,11 @@ For deployment, set environment variables through your host and use a production
 .venv/Scripts/waitress-serve.exe --host=0.0.0.0 --port=8000 wsgi:app
 ```
 
-Migrations are explicit; starting the service never creates tables. Run them once before rolling out application workers. The frozen `migrations/initial_schema.py` records the first schema; future schema changes require new Alembic revisions.
+Flyway migrations in `server/src/main/resources/db/migration` own the shared
+schema. The old Alembic private-schema migrations are retired and blocked from
+running. Do not run `alembic upgrade head` or `alembic downgrade` against this
+project. Any old `vent_py_*` tables are unused; no cleanup or data deletion is
+performed automatically.
 
 ## Vercel deployment
 
@@ -50,11 +62,12 @@ cache disabled if a previous deployment omitted dependencies. A runtime
 failed or the wrong deployment root/manifest was used; SQL changes cannot fix
 that import error.
 
-Set `SECRET_KEY` (32+ characters), `DATABASE_URL` (PostgreSQL with TLS), and
+Set `JWT_SECRET` (the Ktor signing secret), `DATABASE_URL` (the same Neon project,
+branch and database, with TLS), and
 `ALLOWED_ORIGINS=https://vent.up.railway.app` in Vercel's production environment.
-Preserve any other browser origins as a comma-separated list. Apply the Flask
-Alembic migrations separately: the Ktor `users`/`events` tables do not substitute
-for `vent_py_users`/`vent_py_events`.
+Preserve any other browser origins as a comma-separated list. Existing Ktor
+users and event memberships are immediately available to Flask after deployment.
+No new accounts or duplicate event tables need to be created.
 
 Verify `GET /api/v1/health` returns 200, then check the browser's
 `OPTIONS /api/v1/auth/otp/request` before testing email delivery. Do not disable
@@ -87,6 +100,13 @@ backend/python/.venv/Scripts/python.exe -m ruff check --config backend/python/py
 backend/python/.venv/Scripts/python.exe -m ruff format --check --config backend/python/pyproject.toml backend/python
 ```
 
-Tests use isolated SQLite databases and a fake email sender; they never send real emails or require Neon credentials. PostgreSQL-specific concurrency behavior still needs a staging Neon check. Configuration must be supplied before running against Neon. This backend does not yet provide push notifications, image storage, background jobs, or live seating subscriptions; seat updates use snapshot polling.
+Tests use isolated SQLite databases and a fake email sender; they never send
+real emails or require Neon credentials. Shared-schema regression tests insert
+relational rows directly and verify existing identities, roles, events, seating,
+OTP hashes and refresh tokens. PostgreSQL-specific concurrency behavior still
+needs a staging Neon check. Private event/speaker images use the shared
+`event_images` table and Neon S3; see `docs/IMAGE_STORAGE.md`. Push notifications,
+background jobs and live seating subscriptions are not implemented in this
+backend; seat updates use snapshot polling.
 
 References: [Flask application factories](https://flask.palletsprojects.com/en/stable/patterns/appfactories/), [Neon connection pooling](https://neon.com/docs/connect/connection-pooling), [SQLAlchemy PostgreSQL connections](https://docs.sqlalchemy.org/en/20/dialects/postgresql.html).

@@ -1,14 +1,18 @@
+"""Authentication against Ktor's existing users, otp_codes and refresh_tokens."""
+
 import hashlib
 import hmac
 import secrets
-import time
+import uuid
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 import jwt
 from flask import Blueprint, abort, current_app, g, request
-from sqlalchemy import select
+from sqlalchemy import func, select, update
+from sqlalchemy import text as sql_text
 
-from .db import Credential, Membership, User, db
+from .db import Membership, OtpCode, RefreshToken, User, db, instant
 from .validation import body, email, text
 
 auth = Blueprint("auth", __name__)
@@ -18,25 +22,43 @@ def digest(value):
     return hmac.new(current_app.config["SECRET_KEY"].encode(), value.encode(), hashlib.sha256).hexdigest()
 
 
+def token_context(purpose):
+    return ("events-pass", "events-staff") if purpose == "pass" else ("vent-api", "vent-clients")
+
+
 def signed(payload, purpose, lifetime):
-    now = int(time.time())
+    now = datetime.now(timezone.utc)
+    issuer, audience = token_context(purpose)
+    extras = {"purpose": "admission"} if purpose == "pass" else {}
     return jwt.encode(
-        dict(payload, aud=purpose, iss="vent-python", iat=now, exp=now + lifetime),
+        dict(
+            payload,
+            **extras,
+            aud=audience,
+            iss=issuer,
+            iat=now,
+            exp=now + timedelta(seconds=lifetime),
+            jti=str(uuid.uuid4()),
+        ),
         current_app.config["SECRET_KEY"],
         algorithm="HS256",
     )
 
 
 def decode(token, purpose):
+    issuer, audience = token_context(purpose)
     try:
-        return jwt.decode(
+        claims = jwt.decode(
             token,
             current_app.config["SECRET_KEY"],
             algorithms=["HS256"],
-            audience=purpose,
-            issuer="vent-python",
-            options={"require": ["exp", "iat", "aud", "iss"]},
+            audience=audience,
+            issuer=issuer,
+            options={"require": ["exp", "iat", "aud", "iss", "sub", "jti"]},
         )
+        if purpose == "pass" and claims.get("purpose") != "admission":
+            abort(401)
+        return claims
     except jwt.InvalidTokenError:
         abort(401, description="Invalid or expired token")
 
@@ -48,22 +70,45 @@ def protected(function):
         if not token.startswith("Bearer "):
             abort(401)
         claims = decode(token[7:], "access")
-        g.user = db().get(User, claims.get("sub"))
-        credential = db().get(Credential, claims.get("sid"))
-        if not g.user or not credential or credential.expires <= time.time():
+        try:
+            identifier = str(uuid.UUID(claims["sub"]))
+            sid = str(uuid.UUID(claims["sid"])) if "sid" in claims else None
+        except (ValueError, TypeError, KeyError, AttributeError):
             abort(401)
+        g.user = db().get(User, identifier)
+        if not g.user:
+            abort(401)
+        g.refresh_reference = db().get(RefreshToken, sid) if sid else None
+        if sid and (
+            not g.refresh_reference
+            or g.refresh_reference.user_id != identifier
+            or g.refresh_reference.revoked_at is not None
+            or instant(g.refresh_reference.expires_at) <= datetime.now(timezone.utc)
+        ):
+            abort(401)
+        try:
+            for key in ("identifier", "event_id", "session_id", "seat_id"):
+                if key in kwargs:
+                    kwargs[key] = str(uuid.UUID(kwargs[key]))
+        except (ValueError, TypeError, AttributeError):
+            abort(400, description="Invalid resource identifier")
         return function(*args, **kwargs)
 
     return wrapped
 
 
-def tokens(user):
+def tokens(user, previous=None):
+    now = datetime.now(timezone.utc)
     refresh = secrets.token_urlsafe(48)
-    sid = "refresh:" + digest(refresh)
-    db().add(Credential(key=sid, user_id=user.id, expires=time.time() + 30 * 86400, payload={}))
+    row = RefreshToken(
+        user_id=user.id, token_hash=hashlib.sha256(refresh.encode()).hexdigest(), expires_at=now + timedelta(days=30)
+    )
+    db().add(row)
     db().flush()
+    if previous:
+        previous.revoked_at, previous.replaced_by = now, row.id
     return dict(
-        accessToken=signed({"sub": user.id, "sid": sid}, "access", 900), refreshToken=refresh, expiresInSeconds=900
+        accessToken=signed({"sub": user.id, "sid": row.id}, "access", 900), refreshToken=refresh, expiresInSeconds=900
     )
 
 
@@ -71,42 +116,62 @@ def send_code(address, code):
     sender = current_app.config.get("EMAIL_SENDER")
     if sender:
         sender(address, code)
-        return
-    from .email_service import deliver
+    else:
+        from .email_service import deliver
 
-    deliver(address, code)
+        deliver(address, code)
 
 
-def locked(key):
-    return db().scalar(select(Credential).where(Credential.key == key).with_for_update())
+def auth_lock(address, remote):
+    # Across serverless workers, serialize email/IP rate checks in PostgreSQL.
+    if db().bind.dialect.name == "postgresql":
+        keys = {
+            int.from_bytes(hashlib.sha256(value.encode()).digest()[:8], "big", signed=True)
+            for value in ("otp:" + address, "remote:" + remote)
+        }
+        for key in sorted(keys):
+            db().execute(sql_text("SELECT pg_advisory_xact_lock(:key)"), {"key": key})
 
 
 @auth.post("/auth/otp/request")
 def request_otp():
     address = email(body(["email"])["email"])
-    now = time.time()
-    # Database-backed limits work across WSGI workers. Do not trust forwarded IP headers.
-    key = "rate:" + digest(request.remote_addr or "unknown")
-    rate = locked(key)
-    if rate and rate.expires > now and rate.attempts >= 10:
+    now = datetime.now(timezone.utc)
+    remote = request.remote_addr or "unknown"
+    auth_lock(address, remote)
+    ip_hash = digest("remote:" + remote)
+    latest = db().scalar(
+        select(OtpCode)
+        .where(func.lower(OtpCode.email) == address)
+        .order_by(OtpCode.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    if latest and instant(latest.created_at) + timedelta(seconds=30) > now:
         abort(429)
-    if not rate:
-        rate = Credential(key=key, expires=now + 60, attempts=0, payload={})
-        db().add(rate)
-    if rate.expires <= now:
-        rate.expires, rate.attempts = now + 60, 0
-    rate.attempts += 1
-    otp_key = "otp:" + digest(address)
-    otp = locked(otp_key)
-    if otp and otp.payload["sent"] + 30 > now:
-        db().commit()
+    since = now - timedelta(minutes=1)
+    count = db().scalar(
+        select(func.count())
+        .select_from(OtpCode)
+        .where(OtpCode.requested_ip_hash == ip_hash, OtpCode.created_at > since)
+    )
+    if count >= 20:
         abort(429)
+    db().execute(
+        update(OtpCode)
+        .where(func.lower(OtpCode.email) == address, OtpCode.consumed_at.is_(None))
+        .values(consumed_at=now)
+    )
     code = f"{secrets.randbelow(1000000):06}"
-    if not otp:
-        otp = Credential(key=otp_key, expires=now + 600)
-        db().add(otp)
-    otp.expires, otp.attempts = now + 600, 0
-    otp.payload = {"hash": digest(address + ":" + code), "sent": now}
+    db().add(
+        OtpCode(
+            email=address,
+            code_hash=digest("otp:" + address + ":" + code),
+            requested_ip_hash=ip_hash,
+            expires_at=now + timedelta(minutes=10),
+            created_at=now,
+        )
+    )
     send_code(address, code)
     return {"expiresInSeconds": 600, "resendAfterSeconds": 30}, 202
 
@@ -115,17 +180,25 @@ def request_otp():
 def verify_otp():
     data = body(["email", "code"])
     address, code = email(data["email"]), text(data["code"], 6, 6)
-    otp = locked("otp:" + digest(address))
-    if not otp or otp.expires <= time.time():
+    auth_lock(address, request.remote_addr or "unknown")
+    otp = db().scalar(
+        select(OtpCode)
+        .where(func.lower(OtpCode.email) == address, OtpCode.consumed_at.is_(None))
+        .order_by(OtpCode.created_at.desc())
+        .limit(1)
+        .with_for_update()
+    )
+    now = datetime.now(timezone.utc)
+    if not otp or instant(otp.expires_at) <= now:
         abort(401, description="Invalid or expired code")
     if otp.attempts >= 5:
         abort(429)
     otp.attempts += 1
-    if not hmac.compare_digest(otp.payload["hash"], digest(address + ":" + code)):
-        db().commit()  # Failed attempts must survive the error response.
+    if not hmac.compare_digest(otp.code_hash, digest("otp:" + address + ":" + code)):
+        db().commit()
         abort(401, description="Invalid or expired code")
-    db().delete(otp)
-    user = db().scalar(select(User).where(User.email == address))
+    otp.consumed_at = now
+    user = db().scalar(select(User).where(func.lower(User.email) == address))
     if not user:
         user = User(email=address, name=address.split("@")[0])
         db().add(user)
@@ -136,19 +209,24 @@ def verify_otp():
 @auth.post("/auth/refresh")
 def refresh():
     raw = text(body(["refreshToken"])["refreshToken"], 128, 43)
-    credential = locked("refresh:" + digest(raw))
-    if not credential or credential.expires <= time.time():
+    row = db().scalar(
+        select(RefreshToken)
+        .where(RefreshToken.token_hash == hashlib.sha256(raw.encode()).hexdigest(), RefreshToken.revoked_at.is_(None))
+        .with_for_update()
+    )
+    if not row or instant(row.expires_at) <= datetime.now(timezone.utc):
         abort(401)
-    user = db().get(User, credential.user_id)
-    db().delete(credential)
-    return tokens(user)
+    user = db().get(User, row.user_id)
+    if not user:
+        abort(401)
+    return tokens(user, previous=row)
 
 
 @auth.post("/auth/logout")
 @protected
 def logout():
-    claims = decode(request.headers["Authorization"][7:], "access")
-    db().delete(db().get(Credential, claims["sid"]))
+    if g.refresh_reference:
+        g.refresh_reference.revoked_at = datetime.now(timezone.utc)
     return "", 204
 
 
@@ -164,7 +242,7 @@ def me():
 @protected
 def preferences():
     if request.method == "GET":
-        return g.user.preferences or {"bookmarks": [], "preferences": []}
+        return g.user.preferences
     data = body([], ["bookmarks", "preferences"])
     result = {}
     for key in ("bookmarks", "preferences"):

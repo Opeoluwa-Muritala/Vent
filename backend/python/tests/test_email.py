@@ -4,7 +4,7 @@ from urllib.error import URLError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from vent_backend.db import Credential
+from vent_backend.db import OtpCode
 from vent_backend.email_service import deliver
 
 
@@ -30,4 +30,4 @@ def test_gateway_failure_does_not_leave_valid_otp(client, app):
         assert response.status_code == 503
         assert "private-gateway-diagnostic" not in response.get_data(as_text=True)
     with Session(app.extensions["engine"]) as db:
-        assert db.scalar(select(Credential).where(Credential.key.like("otp:%"))) is None
+        assert db.scalar(select(OtpCode)) is None

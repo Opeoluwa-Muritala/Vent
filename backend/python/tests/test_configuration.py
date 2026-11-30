@@ -1,8 +1,5 @@
 import pytest
 import vent_backend
-from alembic import command
-from alembic.config import Config
-from sqlalchemy import inspect
 from vent_backend import create_app
 from vent_backend.db import Base
 
@@ -38,16 +35,28 @@ def test_wsgi_entrypoint_starts_and_answers_browser_preflight(app, monkeypatch):
     assert response.headers["Access-Control-Allow-Origin"] == "http://localhost:8080"
 
 
-def test_migrations_upgrade_and_downgrade(app, monkeypatch):
-    from pathlib import Path
-
-    engine = app.extensions["engine"]
-    Base.metadata.drop_all(engine)
-    monkeypatch.setattr(vent_backend, "create_app", lambda: app)
-    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
-    command.upgrade(config, "head")
-    assert set(Base.metadata.tables) <= set(inspect(engine).get_table_names())
-    for table in Base.metadata.sorted_tables:
-        assert {c.name for c in table.columns} == {c["name"] for c in inspect(engine).get_columns(table.name)}
-    command.downgrade(config, "base")
-    assert not set(Base.metadata.tables) & set(inspect(engine).get_table_names())
+def test_models_use_existing_shared_tables_only():
+    expected = {
+        "users",
+        "events",
+        "user_roles",
+        "otp_codes",
+        "refresh_tokens",
+        "user_preferences",
+        "sessions",
+        "session_secrets",
+        "halls",
+        "seats",
+        "hall_elements",
+        "bookings",
+        "polls",
+        "poll_answers",
+        "quests",
+        "quest_completions",
+        "badges",
+        "audit_log",
+        "points_ledger",
+        "event_images",
+    }
+    assert set(Base.metadata.tables) == expected
+    assert not any(name.startswith("vent_py_") for name in Base.metadata.tables)

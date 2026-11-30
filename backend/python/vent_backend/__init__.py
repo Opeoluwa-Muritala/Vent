@@ -11,7 +11,7 @@ from werkzeug.exceptions import HTTPException
 def create_app(config=None):
     app = Flask(__name__)
     app.config.from_mapping(
-        SECRET_KEY=os.getenv("SECRET_KEY", ""),
+        SECRET_KEY=os.getenv("JWT_SECRET") or os.getenv("SECRET_KEY", ""),
         DATABASE_URL=os.getenv("DATABASE_URL", ""),
         ALLOWED_ORIGINS=os.getenv("ALLOWED_ORIGINS", "").split(","),
         MAX_CONTENT_LENGTH=1024 * 1024,

@@ -43,11 +43,11 @@ the existing `assets` bucket. The PostgreSQL credentials are separate. Keep the
 bucket private. Missing storage credentials produce an upload failure without
 preventing backend startup or login.
 
-- Flask: install `backend/python/requirements.txt` and run
-  `python -m alembic upgrade head` from `backend/python`. Revision `0002` adds
-  `vent_py_event_images` alongside the Flask schema.
-- Ktor: Flyway migration `V5__event_images.sql` adds `event_images` alongside the
-  existing Ktor schema at server startup. No Flask tables are required by Ktor.
+- Flask: install `backend/python/requirements.txt`. It reads and writes the
+  same `event_images`, `users`, `events` and `sessions` tables as Ktor.
+- Flyway migration `V5__event_images.sql` adds the single shared `event_images`
+  table at Ktor server startup. Existing populated domain tables remain in use.
+  The old Flask Alembic migrations are retired; do not run them.
 - Build the app with `BACKEND_URL` pointing to the backend carrying those
   credentials and migrations. The backend's `ALLOWED_ORIGINS` must include the
   web app's exact origin.

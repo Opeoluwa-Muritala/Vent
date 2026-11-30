@@ -6,7 +6,26 @@ from flask import Blueprint, abort, current_app, g, request
 from sqlalchemy import select
 
 from .auth import decode, protected, signed
-from .db import Answer, Award, Booking, Credential, Event, Hall, Membership, Poll, Quest, Session, User, db, uid
+from .checkin_codes import issue as issue_checkin_code
+from .checkin_codes import verify as verify_checkin_code
+from .db import (
+    Answer,
+    AuditLog,
+    Award,
+    Badge,
+    Booking,
+    Event,
+    Hall,
+    Membership,
+    PointsEntry,
+    Poll,
+    Quest,
+    Session,
+    User,
+    canonical_id,
+    db,
+    uid,
+)
 from .validation import body, email, number, text, timestamp
 
 api = Blueprint("events", __name__)
@@ -221,7 +240,6 @@ def create_session():
     if hall.event_id != data["eventId"]:
         abort(400)
     row = Session(id=uid(), event_id=hall.event_id, hall_id=hall.id, payload=dict(data, id=uid()))
-    row.payload["id"] = row.id
     db().add(row)
     return row.payload, 201
 
@@ -275,11 +293,19 @@ def preview(identifier):
     assignments.update({b.user_id: b.seat_id for b in existing if b.user_id in ids})
     preview_id = uid()
     db().add(
-        Credential(
-            key="preview:" + preview_id,
-            user_id=g.user.id,
-            expires=time.time() + 300,
-            payload={"session": identifier, "version": row.version, "assignments": assignments},
+        AuditLog(
+            id=preview_id,
+            actor_user_id=g.user.id,
+            event_id=row.event_id,
+            action="SEAT_PREVIEW",
+            resource_type="session",
+            resource_id=identifier,
+            payload={
+                "session": identifier,
+                "version": row.version,
+                "assignments": assignments,
+                "expires": time.time() + 300,
+            },
         )
     )
     return {
@@ -296,12 +322,15 @@ def commit(identifier):
     row = session(identifier, ["ORGANIZER"], True)
     data = body(["previewId", "baseVersion"])
     value = db().scalar(
-        select(Credential).where(Credential.key == "preview:" + text(data["previewId"], 36)).with_for_update()
+        select(AuditLog)
+        .where(AuditLog.id == text(data["previewId"], 36), AuditLog.action == "SEAT_PREVIEW")
+        .with_for_update()
     )
     if (
         not value
-        or value.user_id != g.user.id
-        or value.expires <= time.time()
+        or value.actor_user_id != g.user.id
+        or value.event_id != row.event_id
+        or value.payload["expires"] <= time.time()
         or value.payload["session"] != identifier
     ):
         abort(404)
@@ -311,7 +340,7 @@ def commit(identifier):
         if not db().scalar(select(Booking).where(Booking.session_id == identifier, Booking.user_id == user_id)):
             db().add(Booking(session_id=identifier, user_id=user_id, seat_id=seat_id))
     row.version += 1
-    db().delete(value)
+    value.action = "SEAT_PREVIEW_COMMITTED"
     return "", 204
 
 
@@ -332,9 +361,9 @@ def unassign(identifier, seat_id):
 @api.get("/sessions/<identifier>/checkin-codes/current")
 @protected
 def screen_code(identifier):
-    session(identifier, ["ORGANIZER", "STAFF"])
+    row = session(identifier, ["ORGANIZER", "STAFF"])
     return {
-        "token": signed({"session": identifier, "kind": "SCREEN"}, "checkin", 30),
+        "token": issue_checkin_code(row, "SCREEN"),
         "type": "SCREEN",
         "expiresAt": datetime.fromtimestamp(time.time() + 30, timezone.utc).isoformat(),
     }
@@ -345,9 +374,8 @@ def screen_code(identifier):
 def printed_code(identifier):
     row = session(identifier, ["ORGANIZER"], True)
     row.printed_epoch += 1
-    lifetime = max(1, int(timestamp(row.payload["checkInClosesAt"]).timestamp() - time.time()))
     return {
-        "token": signed({"session": identifier, "kind": "PRINTED", "epoch": row.printed_epoch}, "checkin", lifetime),
+        "token": issue_checkin_code(row, "PRINTED"),
         "type": "PRINTED",
         "expiresAt": None,
     }
@@ -368,6 +396,12 @@ def record_checkin(row, user_id):
         abort(409, description="A seat assignment is required")
     points = 0 if booking.checked_in else 10
     booking.checked_in = booking.checked_in or now
+    if points:
+        db().add(
+            PointsEntry(
+                user_id=user_id, event_id=row.event_id, source="SESSION_CHECKIN", source_id=row.id, amount=points
+            )
+        )
     row.version += bool(points)
     label = next(s["label"] for s in row.hall.payload["seats"] if s["id"] == booking.seat_id)
     return {"status": "checked_in", "seatLabel": label, "pointsAwarded": points}
@@ -380,11 +414,11 @@ def checkin(identifier):
     data = body(["token", "deviceId", "clientTimestamp"])
     text(data["deviceId"], 128, 8)
     timestamp(data["clientTimestamp"])
-    claims = decode(text(data["token"], 4096), "checkin")
-    if claims.get("session") != identifier or (
-        claims.get("kind") == "PRINTED" and claims.get("epoch") != row.printed_epoch
-    ):
-        abort(400, description="Invalid check-in code")
+    kind = verify_checkin_code(row, text(data["token"], 4096))
+    # Persist the same metadata fields used by the shared bookings schema.
+    booking = db().scalar(select(Booking).where(Booking.session_id == row.id, Booking.user_id == g.user.id))
+    if booking:
+        booking.checkin_device_id, booking.checkin_code_type = data["deviceId"], kind
     return record_checkin(row, g.user.id)
 
 
@@ -482,7 +516,7 @@ def progress(event_id, user_id):
         .scalars(
             select(Booking)
             .join(Session)
-            .where(Session.event_id == event_id, Booking.user_id == user_id, Booking.checked_in.is_not(None))
+            .where(Session.event_id == event_id, Booking.user_id == user_id, Booking.checked_in_at.is_not(None))
         )
         .all()
     )
@@ -523,9 +557,19 @@ def quests(identifier):
         "name": "Full House" if data["type"] == "SESSIONS_CHECKED_IN" else "Voice",
         "description": f"Complete {data['target']} {data['type'].lower().replace('_', ' ')}",
     }
-    quest = Quest(id=uid(), event_id=identifier, payload=data)
+    badge_uuid = canonical_id(badge_id, identifier)
+    badge = db().get(Badge, badge_uuid)
+    if badge and badge.event_id != identifier:
+        abort(400)
+    if not badge:
+        badge = Badge(
+            id=badge_uuid, event_id=identifier, name=data["badge"]["name"], description=data["badge"]["description"]
+        )
+    quest = Quest(
+        id=uid(), event_id=identifier, type=data["type"], target=data["target"], points=data["points"], badge=badge
+    )
     db().add(quest)
-    return dict(data, id=quest.id, current=0, completed=False), 201
+    return dict(quest.payload, id=quest.id, current=0, completed=False), 201
 
 
 def leaderboard(event_id):

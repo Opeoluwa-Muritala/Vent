@@ -1,7 +1,7 @@
 from conftest import login
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-from vent_backend.db import Credential
+from vent_backend.db import OtpCode
 
 
 def test_authentication_required_and_preferences_roundtrip(client, app):
@@ -51,8 +51,10 @@ def test_failed_otp_attempts_persist_and_lock(client, app):
 def test_expired_otp_and_disallowed_origins(client, app):
     client.post("/api/v1/auth/otp/request", json={"email": "person@example.com"})
     with Session(app.extensions["engine"]) as db:
-        for row in db.scalars(select(Credential).where(Credential.key.like("otp:%"))):
-            row.expires = 0
+        from datetime import datetime, timedelta, timezone
+
+        for row in db.scalars(select(OtpCode)):
+            row.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
         db.commit()
     assert (
         client.post(
