@@ -31,6 +31,7 @@ internal fun Route.imageRoutes(dataSource: DataSource) {
     route("/events/{id}/images") {
         install(RequestBodyLimit) { bodyLimit { IMAGE_BODY_LIMIT } }
         get {
+            call.response.headers.append("Cache-Control", "no-store")
             val eventId = UUID.fromString(call.parameters["id"]).toString()
             val userId = requireNotNull(call.principal<UserPrincipal>()).userId
             val result =
@@ -63,6 +64,7 @@ internal fun Route.imageRoutes(dataSource: DataSource) {
             call.respond(result)
         }
         post("/{kind}/{subject?}") {
+            call.response.headers.append("Cache-Control", "no-store")
             val eventId = UUID.fromString(call.parameters["id"]).toString()
             val kind = call.parameters["kind"]
             val subject =

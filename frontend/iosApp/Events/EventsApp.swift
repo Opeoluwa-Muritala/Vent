@@ -5,6 +5,9 @@ import VentKit
 @main
 struct EventsApp: App {
     init() {
+        IosImagePickerBridge.shared.open = { callback in
+            EventPhotoPicker.shared.open { value in _ = callback(value) }
+        }
         IosCameraBridge.shared.factory = { callback in
             SessionCameraController { code in _ = callback(code) }
         }

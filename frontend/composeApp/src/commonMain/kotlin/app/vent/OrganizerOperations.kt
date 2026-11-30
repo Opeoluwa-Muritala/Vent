@@ -515,6 +515,7 @@ private fun SetupOperations(
                 OpsHeading(Icons.Outlined.Palette, "Event setup")
                 Text("Set the event title and preview the event palette.", style = MaterialTheme.typography.bodyMedium)
             }
+            OpsCard { EventImageSettings() }
             OpsCard {
                 OpsHeading(Icons.Outlined.CalendarMonth, "Event details")
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Event title") }, singleLine = true)

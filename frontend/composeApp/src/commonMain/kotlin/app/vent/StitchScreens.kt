@@ -117,6 +117,15 @@ internal fun EventDetailScreen(
                     DetailLine(Icons.Outlined.Schedule, "SESSION TIME", details.time)
                     DetailLine(Icons.Outlined.LocationOn, "LOCATION", details.room)
                     DetailLine(Icons.Outlined.Group, "SPEAKERS", details.speaker)
+                    val media = LocalEventImages.current
+                    val remoteSession = media.event?.sessions?.firstOrNull { it.title == details.title }
+                    media.images.speakers.firstOrNull { it.sessionId == remoteSession?.id }?.let { photo ->
+                        RemoteEventImage(
+                            photo.image.url,
+                            "Speaker photo for ${photo.title}",
+                            Modifier.fillMaxWidth().height(space.huge * 4),
+                        )
+                    }
                     if (uiState.role == DemoRole.ORGANIZER) {
                         Button({ editing = true }, Modifier.fillMaxWidth()) { Text("Edit session details") }
                         SessionStatus(details.phase)
@@ -229,12 +238,19 @@ internal fun EventDetailScreen(
     val space = MaterialTheme.spacing
     val ink = app.vent.ui.theme.SessionHeaderForeground
     Box(Modifier.fillMaxWidth().height(space.action * 4 - space.xs)) {
-        if (details.headerImage == null) {
+        val eventCover =
+            LocalEventImages.current.images.cover
+                ?.url
+        if (details.headerImage == null && eventCover != null) {
+            RemoteEventImage(eventCover, "Event cover", Modifier.matchParentSize())
+        } else if (details.headerImage == null) {
             VenuePhoto(Modifier.matchParentSize())
         } else {
             SessionHeaderImage(details.headerImage, Modifier.matchParentSize())
         }
-        if (details.headerImage != null) Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .82f)))
+        if (details.headerImage != null || eventCover != null) {
+            Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = .82f)))
+        }
         Column(Modifier.fillMaxWidth().safeDrawingPadding().padding(space.lg), verticalArrangement = Arrangement.spacedBy(space.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onBack) { Icon(Icons.Outlined.ArrowBack, "Back to Sessions", tint = ink) }

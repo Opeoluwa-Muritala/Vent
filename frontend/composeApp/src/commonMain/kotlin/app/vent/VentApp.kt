@@ -201,7 +201,12 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
                             if (!inOperations) VentRail(items, uiState.screen, { onAction(VentAction.Navigate(it)) }, uiState.role)
                             Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
                                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                    Box(Modifier.fillMaxHeight().fillMaxWidth().widthIn(max = MaterialTheme.spacing.contentMax)) {
+                                    Box(
+                                        Modifier
+                                            .fillMaxHeight()
+                                            .fillMaxWidth()
+                                            .widthIn(max = MaterialTheme.spacing.contentMax),
+                                    ) {
                                         VentSurface(uiState, onAction, true, authState.email, authViewModel::signOut)
                                     }
                                 }
@@ -567,7 +572,11 @@ private fun OrganizerStatusTile(
     label: String,
     modifier: Modifier = Modifier,
 ) {
-    Surface(modifier, shape = RoundedCornerShape(MaterialTheme.spacing.lg), color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(
+        modifier,
+        shape = RoundedCornerShape(MaterialTheme.spacing.lg),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+    ) {
         Column(Modifier.padding(MaterialTheme.spacing.xl)) {
             Text(
                 value,

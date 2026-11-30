@@ -54,7 +54,7 @@ internal fun ProvideAttendeePass(
         LocalAttendeePass provides state,
         LocalPassRetry provides { attempt++ },
         LocalPassVerifier provides verifier,
-        content = content,
+        content = { key(api, event?.id) { ProvideEventImages(api, event, content) } },
     )
 }
 

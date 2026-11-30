@@ -24,6 +24,14 @@ class SignInCodeRejected(
 ) : RuntimeException()
 
 interface VentApi {
+    suspend fun eventImages(eventId: String): EventImagesDto = EventImagesDto()
+
+    suspend fun uploadEventImage(
+        eventId: String,
+        subject: String,
+        image: String,
+    ): StoredImageDto = error("Image uploads are unavailable")
+
     suspend fun verifyEventPass(
         eventId: String,
         token: String,
@@ -80,6 +88,32 @@ class VentApiClient(
             }
         },
 ) : VentApi {
+    override suspend fun eventImages(eventId: String): EventImagesDto {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        return authorizedGet("/api/v1/events/$eventId/images")
+    }
+
+    override suspend fun uploadEventImage(
+        eventId: String,
+        subject: String,
+        image: String,
+    ): StoredImageDto {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        require(subject == "cover" || subject.matches(Regex("[0-9a-fA-F-]{36}")))
+        require(image.length in 1..MAX_IMAGE_BASE64_LENGTH)
+        val path = if (subject == "cover") "cover" else "speakers/$subject"
+        val response =
+            withSession { accessToken ->
+                client.post("$baseUrl/api/v1/events/$eventId/images/$path") {
+                    bearerAuth(accessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody(ImageUploadRequest(image))
+                }
+            }
+        check(response.status.isSuccess()) { "Image upload failed" }
+        return response.body()
+    }
+
     override suspend fun verifyEventPass(
         eventId: String,
         token: String,
