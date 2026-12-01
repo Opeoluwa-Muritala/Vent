@@ -30,7 +30,7 @@ git clone https://github.com/Opeoluwa-Muritala/Vent.git
 cd Vent
 ```
 
-Use JDK 21 and the included Gradle wrapper. Use `./gradlew` on macOS or Linux and `.\gradlew.bat` in Windows PowerShell. Install Android SDK Platform 37 for the frontend Gradle build. Android Studio can install it through SDK Manager and generate `local.properties` for your SDK location. The first build downloads Gradle and dependencies.
+Use an installed JDK 17 or newer supported by the included Gradle and Android Gradle Plugin. Gradle uses the JDK selected by JAVA_HOME or PATH; no particular JDK version is pinned. Kotlin and Android outputs target JVM 17 for compatibility. Use `./gradlew` on macOS or Linux and `.\gradlew.bat` in Windows PowerShell. Install Android SDK Platform 37 for the frontend Gradle build. Android Studio can install it through SDK Manager and generate `local.properties` for your SDK location. The first build downloads Gradle and dependencies.
 
 ## Android quick start
 
