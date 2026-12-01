@@ -86,6 +86,12 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
             ->
             call.respond(HttpStatusCode.Forbidden, ApiError("forbidden", "You do not have permission for this action"))
         }
+        exception<EventCreationConflict> { call, _ ->
+            call.respond(HttpStatusCode.Conflict, ApiError("event_request_conflict", "This event request ID was already used"))
+        }
+        exception<EventCreationRateLimited> { call, _ ->
+            call.respond(HttpStatusCode.TooManyRequests, ApiError("event_creation_rate_limited", "Wait before creating another event"))
+        }
         exception<IllegalArgumentException> { call, error ->
             call.respond(
                 HttpStatusCode.BadRequest,
@@ -144,7 +150,7 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
             rateLimit(RateLimitName("auth")) {
                 post("/auth/otp/request") {
                     val request = call.receive<OtpRequest>()
-                    authService.requestCode(request.email, call.request.origin.remoteHost)
+                    authService.requestCode(request.email, call.request.origin.remoteHost, intent = request.intent)
                     call.respond(HttpStatusCode.Accepted, OtpRequestResponse())
                 }
                 post("/auth/otp/verify") {

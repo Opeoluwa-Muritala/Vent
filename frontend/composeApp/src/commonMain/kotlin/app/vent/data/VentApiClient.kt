@@ -24,6 +24,13 @@ class SignInCodeRejected(
 ) : RuntimeException()
 
 interface VentApi {
+    suspend fun requestOrganizerOtp(email: String): OtpRequestResponse = requestOtp(email)
+
+    suspend fun createEvent(request: CreateEventRequest): EventDto = error("Event creation is unavailable")
+
+    suspend fun eventMembership(eventId: String): EventMembershipDto? =
+        events().firstOrNull { it.id == eventId }?.role?.let { EventMembershipDto(eventId, it) }
+
     suspend fun eventImages(eventId: String): EventImagesDto = EventImagesDto()
 
     suspend fun uploadEventImage(
@@ -88,6 +95,38 @@ class VentApiClient(
             }
         },
 ) : VentApi {
+    override suspend fun requestOrganizerOtp(email: String): OtpRequestResponse =
+        client
+            .post("$baseUrl/api/v1/auth/otp/request") {
+                contentType(ContentType.Application.Json)
+                setBody(OtpRequest(email, "ORGANIZER"))
+            }.also { check(it.status.isSuccess()) { "Sign-up code request failed" } }
+            .body()
+
+    override suspend fun eventMembership(eventId: String): EventMembershipDto? {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        val response =
+            withSession { accessToken ->
+                client.get("$baseUrl/api/v1/events/$eventId/membership") { bearerAuth(accessToken) }
+            }
+        if (response.status in setOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden)) return null
+        check(response.status.isSuccess()) { "Could not verify event access" }
+        return response.body()
+    }
+
+    override suspend fun createEvent(request: CreateEventRequest): EventDto {
+        val response =
+            withSession { accessToken ->
+                client.post("$baseUrl/api/v1/events") {
+                    bearerAuth(accessToken)
+                    contentType(ContentType.Application.Json)
+                    setBody(request)
+                }
+            }
+        check(response.status.isSuccess()) { "Event creation failed" }
+        return response.body()
+    }
+
     override suspend fun eventImages(eventId: String): EventImagesDto {
         require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
         return authorizedGet("/api/v1/events/$eventId/images")

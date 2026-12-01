@@ -26,7 +26,7 @@ def test_gateway_failure_does_not_leave_valid_otp(client, app):
     app.config.pop("EMAIL_SENDER")
     with patch("vent_backend.email_service.build_opener") as opener:
         opener.return_value.open.side_effect = URLError("private-gateway-diagnostic")
-        response = client.post("/api/v1/auth/otp/request", json={"email": "guest@example.com"})
+        response = client.post("/api/v1/auth/otp/request", json={"email": "guest@example.com", "intent": "ORGANIZER"})
         assert response.status_code == 503
         assert "private-gateway-diagnostic" not in response.get_data(as_text=True)
     with Session(app.extensions["engine"]) as db:

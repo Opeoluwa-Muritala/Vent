@@ -35,7 +35,7 @@ def test_otp_is_single_use_and_refresh_rotates(client, app):
 
 
 def test_failed_otp_attempts_persist_and_lock(client, app):
-    client.post("/api/v1/auth/otp/request", json={"email": "person@example.com"})
+    client.post("/api/v1/auth/otp/request", json={"email": "person@example.com", "intent": "ORGANIZER"})
     correct = app.extensions["messages"]["person@example.com"]
     wrong = "111111" if correct != "111111" else "222222"
     for _ in range(5):
@@ -49,7 +49,7 @@ def test_failed_otp_attempts_persist_and_lock(client, app):
 
 
 def test_expired_otp_and_disallowed_origins(client, app):
-    client.post("/api/v1/auth/otp/request", json={"email": "person@example.com"})
+    client.post("/api/v1/auth/otp/request", json={"email": "person@example.com", "intent": "ORGANIZER"})
     with Session(app.extensions["engine"]) as db:
         from datetime import datetime, timedelta, timezone
 
@@ -79,4 +79,4 @@ def test_resend_cooldown_and_account_isolation(client, app):
     b = {"Authorization": "Bearer " + second["accessToken"]}
     client.put("/api/v1/me/preferences", headers=a, json={"bookmarks": ["private"]})
     assert client.get("/api/v1/me/preferences", headers=b).json["bookmarks"] == []
-    assert client.post("/api/v1/events", headers=b, json={}).status_code == 403
+    assert client.post("/api/v1/events", headers=b, json={}).status_code == 400

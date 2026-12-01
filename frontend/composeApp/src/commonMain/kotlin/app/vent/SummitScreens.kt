@@ -567,6 +567,12 @@ private class ExpiredViewModel : PanelModel()
                             )
                         }
                         Spacer(Modifier.height(space.xxl))
+                        LocalEventSwitcher.current?.let { switchEvent ->
+                            TextButton(switchEvent) {
+                                Icon(Icons.Outlined.Event, null)
+                                Text("Switch event")
+                            }
+                        }
                         TextButton(signOut) {
                             Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error)
                             Text("Sign out", color = MaterialTheme.colorScheme.error)

@@ -56,6 +56,7 @@ class AuthRepository(
         codeHash: String,
         ipHash: String,
         now: Instant,
+        organizerSignup: Boolean = false,
     ): Boolean =
         dataSource.connection.use { connection ->
             connection.autoCommit = false
@@ -71,24 +72,36 @@ class AuthRepository(
                     it.setString(2, email)
                     it.executeUpdate()
                 }
+                val otpId = UUID.randomUUID().toString()
                 connection
                     .prepareStatement(
                         "INSERT INTO otp_codes(id,email,code_hash,requested_ip_hash,expires_at) VALUES (?::uuid,?,?,?,?)",
                     ).use {
-                        it.setString(1, UUID.randomUUID().toString())
+                        it.setString(1, otpId)
                         it.setString(2, email)
                         it.setString(3, codeHash)
                         it.setString(4, ipHash)
                         it.setObject(5, now.plus(10, ChronoUnit.MINUTES))
                         it.executeUpdate()
                     }
+                if (organizerSignup) {
+                    connection
+                        .prepareStatement(
+                            "INSERT INTO audit_log(id,action,resource_type,resource_id,metadata_json) " +
+                                "VALUES (?::uuid,'ORGANIZER_SIGNUP_OTP','otp',?::uuid,'{}'::jsonb)",
+                        ).use {
+                            it.setString(1, UUID.randomUUID().toString())
+                            it.setString(2, otpId)
+                            it.executeUpdate()
+                        }
+                }
                 val registered =
                     connection.prepareStatement("SELECT 1 FROM users WHERE lower(email)=?").use {
                         it.setString(1, email)
                         it.executeQuery().use { rows -> rows.next() }
                     }
                 connection.commit()
-                registered
+                registered || organizerSignup
             } catch (error: Throwable) {
                 connection.rollback()
                 throw error
@@ -148,12 +161,38 @@ class AuthRepository(
                         }
                         else -> {
                             consume(connection, record.id, now)
-                            val userId =
+                            var userId =
                                 connection.prepareStatement("SELECT id FROM users WHERE lower(email)=?").use {
                                     it.setString(1, email)
                                     it.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
                                 }
-                            if (userId == null) OtpConsumeResult.Expired else OtpConsumeResult.Success(userId)
+                            if (userId == null) {
+                                val signup =
+                                    connection
+                                        .prepareStatement(
+                                            "SELECT 1 FROM audit_log WHERE action='ORGANIZER_SIGNUP_OTP' AND resource_id=?::uuid",
+                                        ).use {
+                                            it.setString(1, record.id)
+                                            it.executeQuery().use { rows -> rows.next() }
+                                        }
+                                if (signup) {
+                                    connection
+                                        .prepareStatement(
+                                            "INSERT INTO users(id,name,email) VALUES (?::uuid,?,?) ON CONFLICT DO NOTHING",
+                                        ).use {
+                                            it.setString(1, UUID.randomUUID().toString())
+                                            it.setString(2, email.substringBefore('@').take(120))
+                                            it.setString(3, email)
+                                            it.executeUpdate()
+                                        }
+                                    userId =
+                                        connection.prepareStatement("SELECT id FROM users WHERE lower(email)=?").use {
+                                            it.setString(1, email)
+                                            it.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
+                                        }
+                                }
+                            }
+                            userId?.let { OtpConsumeResult.Success(it) } ?: OtpConsumeResult.Expired
                         }
                     }
                 connection.commit()

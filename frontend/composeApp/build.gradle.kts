@@ -2,6 +2,7 @@
 
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.net.URI
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
@@ -22,7 +23,22 @@ ktlint {
 }
 
 val backendUrl = providers.environmentVariable("BACKEND_URL").orElse("")
-val mobileBackendUrl = providers.gradleProperty("VENT_MOBILE_BACKEND_URL").orElse(backendUrl)
+val mobileBackendUrl =
+    providers.gradleProperty("VENT_MOBILE_BACKEND_URL")
+        .orElse(providers.environmentVariable("VENT_MOBILE_BACKEND_URL"))
+        .orElse(
+            providers.provider {
+                val localPropsFile = rootProject.file("local.properties")
+                if (localPropsFile.exists()) {
+                    val props = Properties()
+                    localPropsFile.inputStream().use { props.load(it) }
+                    props.getProperty("VENT_MOBILE_BACKEND_URL") ?: props.getProperty("vent.mobile.backend.url")
+                } else {
+                    null
+                }
+            },
+        )
+        .orElse(backendUrl)
 val backendConfigDirectory = layout.buildDirectory.dir("generated/vent/backendConfig")
 val generateBackendConfig =
     tasks.register("generateBackendConfig") {

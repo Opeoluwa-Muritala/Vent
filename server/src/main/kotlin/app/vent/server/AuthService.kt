@@ -45,10 +45,19 @@ class AuthService(
         rawEmail: String,
         remoteAddress: String,
         now: Instant = Instant.now(),
+        intent: String = "ATTENDEE",
     ) {
+        require(intent in setOf("ATTENDEE", "ORGANIZER")) { "invalid_signin_intent" }
         val email = normalizeEmail(rawEmail)
         val code = random.nextInt(1_000_000).toString().padStart(6, '0')
-        val registered = repository.storeOtp(email, tokens.hashOtp(email, code), tokens.hashRemoteAddress(remoteAddress), now)
+        val registered =
+            repository.storeOtp(
+                email,
+                tokens.hashOtp(email, code),
+                tokens.hashRemoteAddress(remoteAddress),
+                now,
+                intent == "ORGANIZER",
+            )
         if (registered) emailSender.sendSignInCode(email, code)
     }
 

@@ -1,9 +1,10 @@
 import re
 import time
-from datetime import datetime, timezone
+import uuid
+from datetime import datetime, timedelta, timezone
 
-from flask import Blueprint, abort, current_app, g, request
-from sqlalchemy import select
+from flask import Blueprint, abort, g, request
+from sqlalchemy import func, select
 
 from .auth import decode, protected, signed
 from .checkin_codes import issue as issue_checkin_code
@@ -72,7 +73,17 @@ def schedule(data, checkin=False):
 
 def event_dto(event):
     sessions = db().scalars(select(Session).where(Session.event_id == event.id)).all()
-    return dict(event.payload, id=event.id, sessions=[s.payload for s in sessions])
+    member = db().get(Membership, (event.id, g.user.id))
+    return dict(
+        event.payload, id=event.id, sessions=[s.payload for s in sessions], role=member.role if member else None
+    )
+
+
+@api.get("/events/<identifier>/membership")
+@protected
+def membership(identifier):
+    member = access(identifier)
+    return {"eventId": identifier, "role": member.role}
 
 
 @api.get("/events")
@@ -92,25 +103,62 @@ def event_detail(identifier):
 @api.post("/events")
 @protected
 def create_event():
-    if g.user.email not in current_app.config["ORGANIZER_EMAILS"] and not db().scalar(
-        select(Membership).where(Membership.user_id == g.user.id, Membership.role == "ORGANIZER")
-    ):
-        abort(403)
-    data = schedule(body(["title", "startsAt", "endsAt", "seedArgb"], ["coverImageUrl"]))
+    data = schedule(body(["title", "startsAt", "endsAt", "seedArgb"], ["coverImageUrl", "requestId"]))
+    request_id = data.pop("requestId", None)
+    try:
+        identifier = str(uuid.UUID(request_id)) if request_id is not None else uid()
+    except (ValueError, TypeError, AttributeError):
+        abort(400, description="requestId must be a UUID")
     data["seedArgb"] = color(data["seedArgb"])
     # Cover uploads belong to a separate storage service; never fetch supplied URLs.
     if data.get("coverImageUrl") is not None:
         from urllib.parse import urlsplit
 
-        cover = urlsplit(text(data.pop("coverImageUrl"), 2048))
+        cover = urlsplit(text(data["coverImageUrl"], 2048))
         if cover.scheme != "https" or not cover.hostname or cover.username:
             abort(400)
     else:
         data.pop("coverImageUrl", None)
-    event = Event(id=uid(), payload=data)
+    # Serialize creates per account, including rate checks and idempotent retries.
+    db().scalar(select(User).where(User.id == g.user.id).with_for_update())
+    previous = db().get(Event, identifier)
+    if previous:
+        member = db().get(Membership, (identifier, g.user.id))
+        same = (
+            previous.title == data["title"]
+            and previous.seed_argb == int(data["seedArgb"], 16)
+            and timestamp(previous.payload["startsAt"]) == timestamp(data["startsAt"])
+            and timestamp(previous.payload["endsAt"]) == timestamp(data["endsAt"])
+            and previous.cover_image_url == data.get("coverImageUrl")
+        )
+        if not member or member.role != "ORGANIZER" or not same:
+            abort(409, description="That creation request was already used")
+        return event_dto(previous), 200
+    recent = db().scalar(
+        select(func.count())
+        .select_from(AuditLog)
+        .where(
+            AuditLog.actor_user_id == g.user.id,
+            AuditLog.action == "EVENT_CREATED",
+            AuditLog.created_at > datetime.now(timezone.utc) - timedelta(hours=1),
+        )
+    )
+    if recent >= 5:
+        abort(429, description="Event creation limit reached. Try again later")
+    event = Event(id=identifier, payload=data)
     db().add(event)
     db().flush()
     db().add(Membership(event_id=event.id, user_id=g.user.id, role="ORGANIZER"))
+    db().add(
+        AuditLog(
+            actor_user_id=g.user.id,
+            event_id=event.id,
+            action="EVENT_CREATED",
+            resource_type="event",
+            resource_id=event.id,
+            payload={"requestId": request_id},
+        )
+    )
     return event_dto(event), 201
 
 
@@ -127,6 +175,7 @@ def update_seed(identifier):
 @protected
 def import_attendees(identifier):
     access(identifier, ["ORGANIZER"])
+    get(Event, identifier, True)
     data = body(["attendees"])
     if not isinstance(data["attendees"], list) or not 1 <= len(data["attendees"]) <= 500:
         abort(400)
@@ -135,7 +184,7 @@ def import_attendees(identifier):
         if not isinstance(item, dict) or set(item) != {"name", "email"}:
             abort(400)
         address, name = email(item["email"]), text(item["name"], 120)
-        user = db().scalar(select(User).where(User.email == address))
+        user = db().scalar(select(User).where(func.lower(User.email) == address))
         if not user:
             user = User(id=uid(), email=address, name=name)
             db().add(user)

@@ -19,6 +19,18 @@ import javax.sql.DataSource
 class AccessControl(
     private val dataSource: DataSource,
 ) {
+    fun roleFor(
+        eventId: String,
+        userId: String,
+    ): String? =
+        dataSource.connection.use { connection ->
+            connection.prepareStatement("SELECT role FROM user_roles WHERE event_id=?::uuid AND user_id=?::uuid").use { statement ->
+                statement.setString(1, eventId)
+                statement.setString(2, userId)
+                statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
+            }
+        }
+
     fun requireAnyOrganizer(userId: String) {
         val found =
             dataSource.connection.use { connection ->
@@ -38,14 +50,7 @@ class AccessControl(
         userId: String,
         vararg allowed: String,
     ) {
-        val role =
-            dataSource.connection.use { connection ->
-                connection.prepareStatement("SELECT role FROM user_roles WHERE event_id=?::uuid AND user_id=?::uuid").use { statement ->
-                    statement.setString(1, eventId)
-                    statement.setString(2, userId)
-                    statement.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
-                }
-            }
+        val role = roleFor(eventId, userId)
         if (role !in allowed) throw Forbidden()
     }
 }
@@ -136,6 +141,14 @@ internal fun Route.ventDemoRoutes(
             schedule.events(userId(call)).firstOrNull { it.id == call.parameters["id"] }
                 ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("not_found", "Event not found"))
         call.respond(event)
+    }
+    get("/events/{id}/membership") {
+        val id = call.parameters["id"].orEmpty()
+        runCatching { UUID.fromString(id) }.getOrElse { throw IllegalArgumentException("invalid_resource_id") }
+        val role =
+            access.roleFor(id, userId(call))
+                ?: return@get call.respond(HttpStatusCode.NotFound, ApiError("not_found", "Event not found"))
+        call.respond(EventMembershipDto(id, role))
     }
     get("/halls/{id}") {
         if (call.parameters["id"] !=

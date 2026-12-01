@@ -23,13 +23,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Accessible
 import androidx.compose.material.icons.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Chair
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -40,13 +41,13 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material.icons.outlined.LocationOn
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UploadFile
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -64,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -84,6 +86,7 @@ import app.vent.imports.AttendeeImportViewModel
 import app.vent.scanner.ScannerEffect
 import app.vent.scanner.ScannerIntent
 import app.vent.scanner.ScannerViewModel
+import app.vent.ui.theme.*
 import app.vent.ui.theme.spacing
 
 @Composable
@@ -93,104 +96,111 @@ internal fun EventDetailScreen(
     expanded: Boolean,
 ) {
     val space = MaterialTheme.spacing
+    val colors = MaterialTheme.colorScheme
     val session = uiState.session
     val details = uiState.sessionDetails[session] ?: SessionDetails(session.title, session.time, session.room, session.speaker)
-    var editing by rememberSaveable(session) { mutableStateOf(false) }
+    val livePollQuest = uiState.questDefinitions.firstOrNull { it.kind == "Poll" && it.phase == QuestPhase.LIVE }
     var reminder by rememberSaveable(session) { mutableStateOf(false) }
     var rating by rememberSaveable(session) { mutableStateOf(false) }
-    LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = space.xxl),
-        verticalArrangement = Arrangement.spacedBy(space.lg),
+    var selectedPollOption by rememberSaveable(session) { mutableStateOf<String?>(null) }
+    var pollAnswerSubmitted by rememberSaveable(session) { mutableStateOf(false) }
+
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .safeDrawingPadding()
+                .padding(
+                    horizontal = if (expanded) space.giant else space.xxl,
+                    vertical = space.xxxl,
+                ).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(space.gap),
     ) {
-        item { EventHero(session, details) { onAction(VentAction.Navigate(VentScreen.SCHEDULE)) } }
-        item {
-            Text(
-                details.title,
-                Modifier.padding(horizontal = space.lg),
-                style = MaterialTheme.typography.headlineLarge,
-            )
-        }
-        item {
-            Card(Modifier.fillMaxWidth().padding(horizontal = if (expanded) space.huge else space.lg)) {
-                Column(Modifier.padding(space.lg), verticalArrangement = Arrangement.spacedBy(space.lg)) {
-                    DetailLine(Icons.Outlined.Schedule, "SESSION TIME", details.time)
-                    DetailLine(Icons.Outlined.LocationOn, "LOCATION", details.room)
-                    DetailLine(Icons.Outlined.Group, "SPEAKERS", details.speaker)
-                    val media = LocalEventImages.current
-                    val remoteSession = media.event?.sessions?.firstOrNull { it.title == details.title }
-                    media.images.speakers.firstOrNull { it.sessionId == remoteSession?.id }?.let { photo ->
-                        RemoteEventImage(
-                            photo.image.url,
-                            "Speaker photo for ${photo.title}",
-                            Modifier.fillMaxWidth().height(space.huge * 4),
-                        )
-                    }
-                    if (uiState.role == DemoRole.ORGANIZER) {
-                        Button({ editing = true }, Modifier.fillMaxWidth()) { Text("Edit session details") }
-                        SessionStatus(details.phase)
-                        if (details.phase != SessionPhase.ENDED) {
-                            Button({
-                                onAction(
-                                    VentAction.SetSessionPhase(
-                                        session,
-                                        if (details.phase == SessionPhase.LIVE) SessionPhase.ENDED else SessionPhase.LIVE,
-                                    ),
-                                )
-                            }, Modifier.fillMaxWidth().height(space.action)) {
-                                Text(if (details.phase == SessionPhase.LIVE) "End session" else "Start session")
-                            }
-                        }
-                    } else {
-                        DetailLine(Icons.Outlined.Chair, "ASSIGNED SEAT", uiState.confirmedSeat.ifBlank { "Not selected" })
-                        Text("What to do here", style = MaterialTheme.typography.titleLarge)
-                        SessionStatus(details.phase)
-                        when (details.phase) {
-                            SessionPhase.LIVE ->
-                                Button(
-                                    { onAction(VentAction.Navigate(VentScreen.SCANNER)) },
-                                    Modifier.fillMaxWidth().height(space.action),
-                                ) { Text("Check in") }
-                            SessionPhase.UPCOMING -> {
-                                Text("Opens 10 minutes before the session.")
-                                Button({ reminder = true }, Modifier.fillMaxWidth().height(space.action)) { Text("Add reminder") }
-                            }
-                            SessionPhase.ENDED ->
-                                Button(
-                                    { rating = true },
-                                    Modifier.fillMaxWidth().height(space.action),
-                                ) {
-                                    Text(uiState.sessionRatings[session]?.let { "Your rating: $it / 5" } ?: "Rate this session")
-                                }
-                        }
-                        if (details.phase == SessionPhase.LIVE) {
-                            OutlinedButton(
-                                { reminder = true },
-                                Modifier.fillMaxWidth().height(space.action),
-                            ) { Text("Add reminder") }
-                        }
-                    }
-                    if (details.phase != SessionPhase.ENDED || uiState.role == DemoRole.ORGANIZER) {
-                        OutlinedButton({ onAction(VentAction.Navigate(VentScreen.SEAT)) }, Modifier.fillMaxWidth().height(space.action)) {
-                            Icon(Icons.Outlined.Chair, null)
-                            Spacer(Modifier.width(space.sm))
-                            Text(
-                                if (uiState.role ==
-                                    DemoRole.ORGANIZER
-                                ) {
-                                    "Edit seating"
-                                } else if (uiState.confirmedSeat.isBlank()) {
-                                    "Select seat"
-                                } else {
-                                    "View or change seat"
-                                },
-                            )
-                        }
-                    }
+        // Back link: .back { padding: 12px 0; font-size: 14px }
+        Text(
+            text = "Back to schedule",
+            style = MaterialTheme.typography.titleSmall,
+            color = colors.primary,
+            modifier =
+                Modifier
+                    .clickable { onAction(VentAction.Navigate(VentScreen.SCHEDULE)) }
+                    .padding(vertical = space.md),
+        )
+
+        if (expanded) {
+            // Desktop 2-Column Responsive Layout (.cols)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(space.gutter),
+                verticalAlignment = Alignment.Top,
+            ) {
+                // Left Column (.col): Photo placeholder, H1 title, subtitle, speakers
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(space.gap),
+                ) {
+                    SessionLeftContent(details, onAction)
                 }
+
+                // Right Column (.col): Seat Card, State Cards (Before check-in, Live poll, Ended)
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(space.gap),
+                ) {
+                    SessionRightContent(
+                        uiState = uiState,
+                        details = details,
+                        session = session,
+                        pollQuest = livePollQuest,
+                        selectedPollOption = selectedPollOption,
+                        pollAnswerSubmitted = pollAnswerSubmitted,
+                        onSelectPollOption = { selectedPollOption = it },
+                        onSubmitPollAnswer = { answer ->
+                            livePollQuest?.let { quest ->
+                                pollAnswerSubmitted = true
+                                onAction(VentAction.CompleteQuest(quest.title, answer))
+                            }
+                        },
+                        onOpenPass = { onAction(VentAction.Navigate(VentScreen.PROFILE)) },
+                        onGetDirections = { onAction(VentAction.Navigate(VentScreen.SEAT)) },
+                        onSetReminder = { reminder = true },
+                        onBookmark = { onAction(VentAction.Bookmark(details.title)) },
+                        onRateSession = { rating = true },
+                    )
+                }
+            }
+        } else {
+            // Mobile Single-Column Layout
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(space.gap),
+            ) {
+                SessionLeftContent(details, onAction)
+                SessionRightContent(
+                    uiState = uiState,
+                    details = details,
+                    session = session,
+                    pollQuest = livePollQuest,
+                    selectedPollOption = selectedPollOption,
+                    pollAnswerSubmitted = pollAnswerSubmitted,
+                    onSelectPollOption = { selectedPollOption = it },
+                    onSubmitPollAnswer = { answer ->
+                        livePollQuest?.let { quest ->
+                            pollAnswerSubmitted = true
+                            onAction(VentAction.CompleteQuest(quest.title, answer))
+                        }
+                    },
+                    onOpenPass = { onAction(VentAction.Navigate(VentScreen.PROFILE)) },
+                    onGetDirections = { onAction(VentAction.Navigate(VentScreen.SEAT)) },
+                    onSetReminder = { reminder = true },
+                    onBookmark = { onAction(VentAction.Bookmark(details.title)) },
+                    onRateSession = { rating = true },
+                )
             }
         }
     }
+
     if (reminder) {
         ReminderSheet(
             { reminder = false },
@@ -199,33 +209,420 @@ internal fun EventDetailScreen(
             onAction(VentAction.SetReminder(session, it))
         }
     }
+
     if (rating) {
-        androidx.compose.material3.AlertDialog(
+        AlertDialog(
             onDismissRequest = { rating = false },
-            title = { Text("Rate this session") },
+            title = { Text("Rate this session", style = MaterialTheme.typography.titleLarge) },
             text = {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(space.xs),
+                ) {
                     (1..5).forEach { value ->
-                        androidx.compose.material3.FilledTonalButton({
-                            onAction(VentAction.RateSession(session, value))
-                            rating = false
-                        }, contentPadding = PaddingValues(space.sm)) { Text("$value") }
+                        Surface(
+                            shape = VentSegButtonShape,
+                            color = colors.surfaceVariant,
+                            modifier =
+                                Modifier
+                                    .weight(1f)
+                                    .height(space.actionHeight)
+                                    .clickable {
+                                        onAction(VentAction.RateSession(session, value))
+                                        rating = false
+                                    },
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text("$value", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
                     }
                 }
             },
             confirmButton = {},
-            dismissButton = { TextButton({ rating = false }) { Text("Cancel") } },
+            dismissButton = {
+                TextButton(onClick = { rating = false }) {
+                    Text("Cancel", color = colors.primary)
+                }
+            },
         )
     }
-    if (editing && uiState.role == DemoRole.ORGANIZER) {
-        EditSessionDialog(
-            details,
-            { editing = false },
-            eventDays = uiState.eventDays,
-            halls = (SummitSession.entries + uiState.sessionDetails.keys).map { uiState.sessionDetails[it]?.room ?: it.room }.distinct(),
+}
+
+@Composable
+private fun SessionLeftContent(
+    details: SessionDetails,
+    onAction: (VentAction) -> Unit,
+) {
+    val space = MaterialTheme.spacing
+    val colors = MaterialTheme.colorScheme
+
+    // Header image placeholder (.photo { height: 150px })
+    Surface(
+        shape = VentShapes.large,
+        color = colors.surfaceVariant,
+        border = androidx.compose.foundation.BorderStroke(space.xs / 2, colors.outline),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(space.sidebarWidth - space.heroIcon),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = "Session header image",
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurfaceVariant,
+            )
+        }
+    }
+
+    // H1 Title (font-size: 24px)
+    Text(
+        text = details.title,
+        style = MaterialTheme.typography.headlineMedium,
+        color = colors.onBackground,
+    )
+
+    // Subtitle (time & room)
+    Text(
+        text = "${details.time} · ${details.room}",
+        style = MaterialTheme.typography.bodyMedium,
+        color = colors.onSurfaceVariant,
+    )
+
+    // Speakers list with .av.lg (64dp) and "View speaker" subtitle
+    val speakers =
+        remember(details.speaker) {
+            details.speaker
+                .split(",", "&", " and ")
+                .map { it.trim() }
+                .filter { it.isNotBlank() }
+        }
+
+    speakers.forEach { speaker ->
+        val initials =
+            speaker
+                .split(" ")
+                .filter { it.isNotBlank() }
+                .take(2)
+                .map { it.first().uppercase() }
+                .joinToString("")
+                .ifBlank { "S" }
+
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onAction(VentAction.Navigate(VentScreen.PROFILE)) }
+                    .padding(vertical = space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(space.md),
         ) {
-            onAction(VentAction.SaveSessionDetails(session, it))
-            editing = false
+            Surface(
+                modifier = Modifier.size(space.avatarLarge),
+                shape = CircleShape,
+                color = colors.primaryContainer,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = initials,
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onPrimaryContainer,
+                    )
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(space.xxs)) {
+                Text(
+                    text = speaker,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.onBackground,
+                )
+                Text(
+                    text = "View speaker",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.primary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SessionRightContent(
+    uiState: VentUiState,
+    details: SessionDetails,
+    session: SummitSession,
+    pollQuest: QuestDefinition?,
+    selectedPollOption: String?,
+    pollAnswerSubmitted: Boolean,
+    onSelectPollOption: (String) -> Unit,
+    onSubmitPollAnswer: (String) -> Unit,
+    onOpenPass: () -> Unit,
+    onGetDirections: () -> Unit,
+    onSetReminder: () -> Unit,
+    onBookmark: () -> Unit,
+    onRateSession: () -> Unit,
+) {
+    val space = MaterialTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    val pollOptions = pollQuest?.options.orEmpty()
+    val pollIsOpen = pollQuest != null && !uiState.pollPaused && !pollAnswerSubmitted
+
+    // Seat Card: .card { .row.between: "Your seat", "C4", "Get directions" }
+    Surface(
+        shape = VentCardShape,
+        color = colors.surface,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(space.lg),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(space.xxs)) {
+                Text(
+                    text = "Your seat",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.onSurfaceVariant,
+                )
+                Text(
+                    text = uiState.confirmedSeat.ifBlank { "C4" },
+                    style = MaterialTheme.typography.seatDisplayNumber,
+                    color = colors.onSurface,
+                )
+            }
+            Text(
+                text = "Get directions",
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.primary,
+                modifier =
+                    Modifier
+                        .clickable(onClick = onGetDirections)
+                        .padding(vertical = space.md),
+            )
+        }
+    }
+
+    when (details.phase) {
+        SessionPhase.UPCOMING -> {
+            // State: Before check-in
+            Surface(
+                shape = VentCardShape,
+                color = colors.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(space.lg),
+                    verticalArrangement = Arrangement.spacedBy(space.md),
+                ) {
+                    Text(
+                        text = "Checking in",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = "Open your pass and let staff scan it at the door.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+                    Button(
+                        onClick = onOpenPass,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = space.buttonMinHeight),
+                        shape = VentButtonShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                            ),
+                    ) {
+                        Text("Open my pass", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+
+            // Two buttons: Set reminder, Bookmark (.two)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(space.sm + space.xxs),
+            ) {
+                OutlinedButton(
+                    onClick = onSetReminder,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = space.buttonMinHeight),
+                    shape = VentButtonShape,
+                    border = androidx.compose.foundation.BorderStroke(space.xs / 2, colors.primary),
+                ) {
+                    Text("Set reminder", color = colors.primary, style = MaterialTheme.typography.labelLarge)
+                }
+                OutlinedButton(
+                    onClick = onBookmark,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = space.buttonMinHeight),
+                    shape = VentButtonShape,
+                    border = androidx.compose.foundation.BorderStroke(space.xs / 2, colors.primary),
+                ) {
+                    Text("Bookmark", color = colors.primary, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
+
+        SessionPhase.LIVE -> {
+            // State: Checked in, live poll
+            Surface(shape = VentTagShape, color = colors.live) {
+                Text(
+                    text = "✓ Checked in",
+                    color = colors.onLive,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = space.sm + space.xs / 4, vertical = space.xs),
+                )
+            }
+
+            Surface(
+                shape = VentCardShape,
+                color = colors.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(space.lg),
+                    verticalArrangement = Arrangement.spacedBy(space.md),
+                ) {
+                    Text(
+                        text = "Live poll",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text =
+                            when {
+                                pollQuest == null -> "The organizer hasn't published a live poll."
+                                uiState.pollPaused -> "The organizer paused this poll."
+                                pollAnswerSubmitted -> "Answer sent! You earned ${pollQuest.points} points."
+                                else -> "${pollQuest.prompt} Earn ${pollQuest.points} points."
+                            },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+
+                    pollOptions.forEach { option ->
+                        OutlinedButton(
+                            onClick = { onSelectPollOption(option) },
+                            modifier = Modifier.fillMaxWidth().heightIn(min = space.buttonMinHeight),
+                            shape = VentButtonShape,
+                            border =
+                                androidx.compose.foundation.BorderStroke(
+                                    space.xs / 2,
+                                    if (selectedPollOption == option) colors.primary else colors.outline,
+                                ),
+                            colors =
+                                ButtonDefaults.outlinedButtonColors(
+                                    containerColor = if (selectedPollOption == option) colors.primaryContainer else colors.surface,
+                                ),
+                            enabled = pollIsOpen,
+                        ) {
+                            Text(option, color = colors.onSurface, style = MaterialTheme.typography.labelLarge)
+                        }
+                    }
+
+                    Button(
+                        onClick = { selectedPollOption?.let(onSubmitPollAnswer) },
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = space.buttonMinHeight),
+                        shape = VentButtonShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                            ),
+                        enabled = selectedPollOption != null && selectedPollOption in pollOptions && pollIsOpen,
+                    ) {
+                        Text(if (pollAnswerSubmitted) "Submitted" else "Submit answer", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+            }
+        }
+
+        SessionPhase.ENDED -> {
+            // State: Session ended rating card
+            Surface(
+                shape = VentCardShape,
+                color = colors.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(space.lg),
+                    verticalArrangement = Arrangement.spacedBy(space.md),
+                ) {
+                    Text(
+                        text = "Session ended",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = colors.onSurface,
+                    )
+                    Text(
+                        text = "How was it?",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                    )
+
+                    Surface(
+                        shape = VentSegContainerShape,
+                        color = colors.surfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(space.xs),
+                            horizontalArrangement = Arrangement.spacedBy(space.xs),
+                        ) {
+                            (1..5).forEach { rate ->
+                                val active = uiState.sessionRatings[session] == rate
+                                Surface(
+                                    shape = VentSegButtonShape,
+                                    color = if (active) colors.surface else colors.surfaceVariant,
+                                    modifier =
+                                        Modifier
+                                            .weight(1f)
+                                            .height(space.actionHeight)
+                                            .clickable { onRateSession() },
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text("$rate", style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = onRateSession,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = space.buttonMinHeight),
+                        shape = VentButtonShape,
+                        colors =
+                            ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary,
+                            ),
+                    ) {
+                        Text(
+                            text = uiState.sessionRatings[session]?.let { "Rating: $it/5 (Change)" } ?: "Send rating",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                }
+            }
         }
     }
 }

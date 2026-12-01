@@ -15,13 +15,9 @@ def create_app(config=None):
         DATABASE_URL=os.getenv("DATABASE_URL", ""),
         ALLOWED_ORIGINS=os.getenv("ALLOWED_ORIGINS", "").split(","),
         MAX_CONTENT_LENGTH=1024 * 1024,
-        ORGANIZER_EMAILS=os.getenv("ORGANIZER_EMAILS", "").lower().split(","),
         EMAIL_SERVICE_URL=os.getenv("EMAIL_SERVICE_URL", "https://emailope.vercel.app/"),
     )
     app.config.update(config or {})
-    app.config["ORGANIZER_EMAILS"] = [
-        value.strip().lower() for value in app.config["ORGANIZER_EMAILS"] if value.strip()
-    ]
     if len(app.config["SECRET_KEY"]) < 32:
         raise ValueError("SECRET_KEY must contain at least 32 characters")
     url = make_url(app.config["DATABASE_URL"])

@@ -6,6 +6,7 @@ import app.vent.api.EventDto
 import app.vent.api.SessionDto
 import java.security.SecureRandom
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.sql.DataSource
 
@@ -21,31 +22,124 @@ internal class ScheduleRepository(
         val end = parseTime(request.endsAt)
         val seed = parseSeed(request.seedArgb)
         require(title.length in 1..160 && end.isAfter(start)) { "invalid_event" }
-        val id = UUID.randomUUID()
+        val id =
+            request.requestId?.let { value ->
+                runCatching { UUID.fromString(value) }.getOrElse { throw IllegalArgumentException("invalid_request_id") }
+            } ?: UUID.randomUUID()
         dataSource.connection.use { connection ->
-            connection
-                .prepareStatement(
-                    """WITH created AS (
-                    INSERT INTO events(id, title, starts_at, ends_at, seed_argb, cover_image_url)
-                    SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (
-                        SELECT 1 FROM user_roles WHERE user_id = ?::uuid AND role = 'ORGANIZER'
-                    ) RETURNING id
-                )
-                INSERT INTO user_roles(user_id, event_id, role)
-                SELECT ?::uuid, id, 'ORGANIZER' FROM created""",
-                ).use { statement ->
-                    statement.setObject(1, id)
-                    statement.setString(2, title)
-                    statement.setObject(3, start)
-                    statement.setObject(4, end)
-                    statement.setLong(5, seed)
-                    statement.setString(6, request.coverImageUrl?.takeIf { it.length <= 2048 && it.startsWith("https://") })
-                    statement.setString(7, userId)
-                    statement.setString(8, userId)
-                    if (statement.executeUpdate() != 1) throw Forbidden()
+            connection.autoCommit = false
+            try {
+                connection.prepareStatement("SELECT id FROM users WHERE id=?::uuid FOR UPDATE").use { statement ->
+                    statement.setString(1, userId)
+                    statement.executeQuery().use { if (!it.next()) throw Forbidden() }
                 }
+                val previous =
+                    connection
+                        .prepareStatement(
+                            "SELECT title,starts_at,ends_at,seed_argb,cover_image_url FROM events WHERE id=?::uuid",
+                        ).use { statement ->
+                            statement.setObject(1, id)
+                            statement.executeQuery().use { rows ->
+                                if (!rows.next()) {
+                                    null
+                                } else {
+                                    listOf(
+                                        rows.getString(1),
+                                        rows.getObject(2, OffsetDateTime::class.java).toInstant(),
+                                        rows.getObject(3, OffsetDateTime::class.java).toInstant(),
+                                        rows.getLong(4),
+                                        rows.getString(5),
+                                    )
+                                }
+                            }
+                        }
+                if (previous != null) {
+                    val role =
+                        connection.prepareStatement("SELECT role FROM user_roles WHERE user_id=?::uuid AND event_id=?::uuid").use {
+                            it.setString(1, userId)
+                            it.setObject(2, id)
+                            it.executeQuery().use { rows -> if (rows.next()) rows.getString(1) else null }
+                        }
+                    if (role != "ORGANIZER" ||
+                        previous[0] != title ||
+                        previous[1] != start.toInstant() ||
+                        previous[2] != end.toInstant() ||
+                        previous[3] != seed ||
+                        previous[4] != request.coverImageUrl
+                    ) {
+                        throw EventCreationConflict()
+                    }
+                    connection.commit()
+                    return EventDto(
+                        id.toString(),
+                        title,
+                        start.toInstant().toString(),
+                        end.toInstant().toString(),
+                        request.seedArgb.uppercase(),
+                        role = role,
+                    )
+                }
+                val since =
+                    java.time.Instant
+                        .now()
+                        .minus(1, ChronoUnit.HOURS)
+                val createdRecently =
+                    connection
+                        .prepareStatement(
+                            "SELECT count(*) FROM audit_log WHERE actor_user_id=?::uuid AND action='EVENT_CREATED' AND created_at>=?",
+                        ).use {
+                            it.setString(1, userId)
+                            it.setObject(2, since)
+                            it.executeQuery().use { rows ->
+                                rows.next()
+                                rows.getInt(1)
+                            }
+                        }
+                if (createdRecently >= 5) throw EventCreationRateLimited()
+                connection
+                    .prepareStatement(
+                        "INSERT INTO events(id,title,starts_at,ends_at,seed_argb,cover_image_url) VALUES (?,?,?,?,?,?)",
+                    ).use { statement ->
+                        statement.setObject(1, id)
+                        statement.setString(2, title)
+                        statement.setObject(3, start)
+                        statement.setObject(4, end)
+                        statement.setLong(5, seed)
+                        statement.setString(6, request.coverImageUrl?.takeIf { it.length <= 2048 && it.startsWith("https://") })
+                        statement.executeUpdate()
+                    }
+                connection.prepareStatement("INSERT INTO user_roles(user_id,event_id,role) VALUES (?::uuid,?::uuid,'ORGANIZER')").use {
+                    it.setString(1, userId)
+                    it.setObject(2, id)
+                    it.executeUpdate()
+                }
+                connection
+                    .prepareStatement(
+                        "INSERT INTO audit_log(id,actor_user_id,event_id,action,resource_type,resource_id,metadata_json) " +
+                            "VALUES (?::uuid,?::uuid,?::uuid,'EVENT_CREATED','event',?::uuid,'{}'::jsonb)",
+                    ).use {
+                        it.setString(1, UUID.randomUUID().toString())
+                        it.setString(2, userId)
+                        it.setObject(3, id)
+                        it.setObject(4, id)
+                        it.executeUpdate()
+                    }
+                connection.commit()
+            } catch (failure: Exception) {
+                connection.rollback()
+                throw failure
+            } finally {
+                connection.autoCommit = true
+            }
         }
-        return EventDto(id.toString(), title, start.toInstant().toString(), end.toInstant().toString(), request.seedArgb.uppercase())
+        return EventDto(
+            id.toString(),
+            title,
+            start.toInstant().toString(),
+            end.toInstant().toString(),
+            request.seedArgb.uppercase(),
+            role = "ORGANIZER",
+        )
     }
 
     fun updateSeed(
@@ -75,7 +169,7 @@ internal class ScheduleRepository(
             val events =
                 connection
                     .prepareStatement(
-                        """SELECT e.id, e.title, e.starts_at, e.ends_at, e.seed_argb
+                        """SELECT e.id, e.title, e.starts_at, e.ends_at, e.seed_argb, r.role
                FROM events e JOIN user_roles r ON r.event_id = e.id
                WHERE r.user_id = ?::uuid AND (e.published OR r.role = 'ORGANIZER')
                ORDER BY e.starts_at, e.id""",
@@ -95,6 +189,7 @@ internal class ScheduleRepository(
                                                 .toString(16)
                                                 .uppercase()
                                                 .padStart(8, '0'),
+                                            role = rows.getString(6),
                                         ),
                                     )
                                 }
@@ -201,3 +296,7 @@ internal class ScheduleRepository(
         return value.toLong(16)
     }
 }
+
+class EventCreationConflict : RuntimeException()
+
+class EventCreationRateLimited : RuntimeException()

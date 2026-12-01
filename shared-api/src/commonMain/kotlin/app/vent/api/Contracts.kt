@@ -30,6 +30,7 @@ import kotlinx.serialization.Serializable
 
 @Serializable data class OtpRequest(
     val email: String,
+    val intent: String = "ATTENDEE",
 )
 
 @Serializable data class OtpVerifyRequest(
@@ -71,6 +72,7 @@ import kotlinx.serialization.Serializable
     val endsAt: String,
     val seedArgb: String,
     val sessions: List<SessionDto> = emptyList(),
+    val role: String? = null,
 )
 
 @Serializable data class UserPreferencesDto(
@@ -84,6 +86,13 @@ import kotlinx.serialization.Serializable
     val endsAt: String,
     val seedArgb: String,
     val coverImageUrl: String? = null,
+    val requestId: String? = null,
+)
+
+@Serializable
+data class EventMembershipDto(
+    val eventId: String,
+    val role: String,
 )
 
 @Serializable data class UpdateSeedRequest(

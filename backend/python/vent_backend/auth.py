@@ -12,7 +12,7 @@ from flask import Blueprint, abort, current_app, g, request
 from sqlalchemy import func, select, update
 from sqlalchemy import text as sql_text
 
-from .db import Membership, OtpCode, RefreshToken, User, db, instant
+from .db import AuditLog, Membership, OtpCode, RefreshToken, User, db, instant
 from .validation import body, email, text
 
 auth = Blueprint("auth", __name__)
@@ -135,7 +135,11 @@ def auth_lock(address, remote):
 
 @auth.post("/auth/otp/request")
 def request_otp():
-    address = email(body(["email"])["email"])
+    data = body(["email"], ["intent"])
+    address = email(data["email"])
+    intent = data.get("intent", "ATTENDEE")
+    if intent not in {"ATTENDEE", "ORGANIZER"}:
+        abort(400, description="Invalid sign-in intent")
     now = datetime.now(timezone.utc)
     remote = request.remote_addr or "unknown"
     auth_lock(address, remote)
@@ -163,16 +167,20 @@ def request_otp():
         .values(consumed_at=now)
     )
     code = f"{secrets.randbelow(1000000):06}"
-    db().add(
-        OtpCode(
-            email=address,
-            code_hash=digest("otp:" + address + ":" + code),
-            requested_ip_hash=ip_hash,
-            expires_at=now + timedelta(minutes=10),
-            created_at=now,
-        )
+    otp = OtpCode(
+        email=address,
+        code_hash=digest("otp:" + address + ":" + code),
+        requested_ip_hash=ip_hash,
+        expires_at=now + timedelta(minutes=10),
+        created_at=now,
     )
-    send_code(address, code)
+    db().add(otp)
+    db().flush()
+    if intent == "ORGANIZER":
+        db().add(AuditLog(action="ORGANIZER_SIGNUP_OTP", resource_type="otp", resource_id=otp.id, payload={}))
+    registered = db().scalar(select(User.id).where(func.lower(User.email) == address))
+    if registered or intent == "ORGANIZER":
+        send_code(address, code)
     return {"expiresInSeconds": 600, "resendAfterSeconds": 30}, 202
 
 
@@ -200,6 +208,11 @@ def verify_otp():
     otp.consumed_at = now
     user = db().scalar(select(User).where(func.lower(User.email) == address))
     if not user:
+        signup = db().scalar(
+            select(AuditLog.id).where(AuditLog.action == "ORGANIZER_SIGNUP_OTP", AuditLog.resource_id == otp.id)
+        )
+        if not signup:
+            abort(403, description="Ask your event organizer to add this email")
         user = User(email=address, name=address.split("@")[0])
         db().add(user)
         db().flush()
@@ -234,8 +247,9 @@ def logout():
 @protected
 def me():
     roles = db().scalars(select(Membership).where(Membership.user_id == g.user.id)).all()
-    organizer = g.user.email in current_app.config["ORGANIZER_EMAILS"] or any(r.role == "ORGANIZER" for r in roles)
-    return {"id": g.user.id, "role": "ORGANIZER" if organizer else "ATTENDEE"}
+    values = {r.role for r in roles}
+    role = next(iter(values)) if len(values) == 1 else "MULTIPLE" if values else "UNASSIGNED"
+    return {"id": g.user.id, "role": role}
 
 
 @auth.route("/me/preferences", methods=["GET", "PUT"])

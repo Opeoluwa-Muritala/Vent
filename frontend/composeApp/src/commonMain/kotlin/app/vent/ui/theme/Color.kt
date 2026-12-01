@@ -8,77 +8,102 @@ import androidx.compose.ui.graphics.Color
 internal val SessionHeaderBackground = Color(0xFF14161A)
 internal val SessionHeaderForeground = Color(0xFFEEF0F4)
 
+// Vent Redesign 1:1 Color Tokens from vent.css
+// Light: --bg:#F5F5FB; --card:#FFFFFF; --text:#17152E; --muted:#55536E; --line:#DCDBEA;
+//        --soft:#EAE9F5; --pri:#3B32CC; --onpri:#FFFFFF; --priBox:#E6E4FF; --onPriBox:#251E8F;
+//        --hero:#1D1856; --onHero:#FFFFFF; --heroMuted:#D3D1F2; --live:#FFC247; --onLive:#2B1D00; --err:#A8261D
 internal val VentLightColors =
     lightColorScheme(
-        primary = Color(0xFF5B3FD6),
+        primary = Color(0xFF3B32CC),
         onPrimary = Color(0xFFFFFFFF),
-        primaryContainer = Color(0xFFE9E2FF),
-        onPrimaryContainer = Color(0xFF1A1334),
-        secondary = Color(0xFF1F6B5A),
+        primaryContainer = Color(0xFFE6E4FF),
+        onPrimaryContainer = Color(0xFF251E8F),
+        secondary = Color(0xFF55536E),
         onSecondary = Color(0xFFFFFFFF),
-        secondaryContainer = Color(0xFFD6EEE5),
-        onSecondaryContainer = Color(0xFF0D2A23),
-        tertiary = Color(0xFF8A5A12),
-        onTertiary = Color(0xFFFFFFFF),
-        tertiaryContainer = Color(0xFFFFE5C5),
-        onTertiaryContainer = Color(0xFF352008),
-        background = Color(0xFFF7F7F9),
-        onBackground = Color(0xFF1A1C20),
+        secondaryContainer = Color(0xFFEAE9F5),
+        onSecondaryContainer = Color(0xFF17152E),
+        tertiary = Color(0xFFFFC247),
+        onTertiary = Color(0xFF2B1D00),
+        tertiaryContainer = Color(0xFFFFE066),
+        onTertiaryContainer = Color(0xFF756000),
+        background = Color(0xFFF5F5FB),
+        onBackground = Color(0xFF17152E),
         surface = Color(0xFFFFFFFF),
-        onSurface = Color(0xFF1A1C20),
-        surfaceVariant = Color(0xFFEDEFF3),
-        onSurfaceVariant = Color(0xFF4A4F5A),
-        surfaceContainerLowest = Color(0xFFF7F7F9),
-        surfaceContainerLow = Color(0xFFF7F7F9),
+        onSurface = Color(0xFF17152E),
+        surfaceVariant = Color(0xFFEAE9F5),
+        onSurfaceVariant = Color(0xFF55536E),
+        surfaceContainerLowest = Color(0xFFF5F5FB),
+        surfaceContainerLow = Color(0xFFF5F5FB),
         surfaceContainer = Color(0xFFFFFFFF),
-        surfaceContainerHigh = Color(0xFFEDEFF3),
-        surfaceContainerHighest = Color(0xFFE4E7ED),
-        outline = Color(0xFFC5C9D2),
-        outlineVariant = Color(0xFFC5C9D2),
-        error = Color(0xFFB3261E),
+        surfaceContainerHigh = Color(0xFFEAE9F5),
+        surfaceContainerHighest = Color(0xFFDCDBEA),
+        outline = Color(0xFFDCDBEA),
+        outlineVariant = Color(0xFFDCDBEA),
+        error = Color(0xFFA8261D),
         onError = Color(0xFFFFFFFF),
-        surfaceTint = Color(0xFF5B3FD6),
+        surfaceTint = Color(0xFF3B32CC),
     )
 
+// Dark: --bg:#0D0C1A; --card:#191830; --text:#F1F0FA; --muted:#B5B3CF; --line:#34324F;
+//       --soft:#232240; --pri:#B6B0FF; --onpri:#16123F; --priBox:#2E2A66; --onPriBox:#DCD9FF;
+//       --hero:#262066; --onHero:#FFFFFF; --err:#FF9A90
 internal val VentDarkColors =
     darkColorScheme(
-        primary = Color(0xFFB9A7FF),
-        onPrimary = Color(0xFF1A1334),
-        primaryContainer = Color(0xFF342C4F),
-        onPrimaryContainer = Color(0xFFEEF0F4),
-        secondary = Color(0xFF9ED8C6),
-        onSecondary = Color(0xFF0D2A23),
-        secondaryContainer = Color(0xFF263D37),
-        onSecondaryContainer = Color(0xFF9ED8C6),
-        tertiary = Color(0xFFF2B872),
-        onTertiary = Color(0xFF352008),
-        tertiaryContainer = Color(0xFF453524),
-        onTertiaryContainer = Color(0xFFF2B872),
-        background = Color(0xFF14161A),
-        onBackground = Color(0xFFEEF0F4),
-        surface = Color(0xFF1D2026),
-        onSurface = Color(0xFFEEF0F4),
-        surfaceVariant = Color(0xFF272B33),
-        onSurfaceVariant = Color(0xFFB8BDC9),
-        surfaceContainerLowest = Color(0xFF14161A),
-        surfaceContainerLow = Color(0xFF14161A),
-        surfaceContainer = Color(0xFF1D2026),
-        surfaceContainerHigh = Color(0xFF272B33),
-        surfaceContainerHighest = Color(0xFF30353E),
-        outline = Color(0xFF4A4F5A),
-        outlineVariant = Color(0xFF4A4F5A),
-        error = Color(0xFFFF8A80),
-        onError = Color(0xFF3B0906),
+        primary = Color(0xFFB6B0FF),
+        onPrimary = Color(0xFF16123F),
+        primaryContainer = Color(0xFF2E2A66),
+        onPrimaryContainer = Color(0xFFDCD9FF),
+        secondary = Color(0xFFB5B3CF),
+        onSecondary = Color(0xFF0D0C1A),
+        secondaryContainer = Color(0xFF232240),
+        onSecondaryContainer = Color(0xFFF1F0FA),
+        tertiary = Color(0xFFFFC247),
+        onTertiary = Color(0xFF2B1D00),
+        tertiaryContainer = Color(0xFF55204A),
+        onTertiaryContainer = Color(0xFFFFD8EF),
+        background = Color(0xFF0D0C1A),
+        onBackground = Color(0xFFF1F0FA),
+        surface = Color(0xFF191830),
+        onSurface = Color(0xFFF1F0FA),
+        surfaceVariant = Color(0xFF232240),
+        onSurfaceVariant = Color(0xFFB5B3CF),
+        surfaceContainerLowest = Color(0xFF0D0C1A),
+        surfaceContainerLow = Color(0xFF0D0C1A),
+        surfaceContainer = Color(0xFF191830),
+        surfaceContainerHigh = Color(0xFF232240),
+        surfaceContainerHighest = Color(0xFF34324F),
+        outline = Color(0xFF34324F),
+        outlineVariant = Color(0xFF34324F),
+        error = Color(0xFFFF9A90),
+        onError = Color(0xFF3D0A30),
         errorContainer = Color(0xFF5B2420),
         onErrorContainer = Color(0xFFFFDAD6),
-        surfaceTint = Color(0xFFB9A7FF),
+        surfaceTint = Color(0xFFB6B0FF),
     )
+
+internal val ColorScheme.hero: Color
+    get() = if (background == VentDarkColors.background) Color(0xFF262066) else Color(0xFF1D1856)
+
+internal val ColorScheme.onHero: Color
+    get() = Color(0xFFFFFFFF)
+
+internal val ColorScheme.heroMuted: Color
+    get() = if (background == VentDarkColors.background) Color(0xFFD3D1F2) else Color(0xFFD3D1F2)
+
+internal val ColorScheme.live: Color
+    get() = Color(0xFFFFC247)
+
+internal val ColorScheme.onLive: Color
+    get() = Color(0xFF2B1D00)
 
 internal val ColorScheme.success: Color
     get() = if (background == VentDarkColors.background) Color(0xFF8FDB9B) else Color(0xFF1E7A34)
 
 internal val ColorScheme.heroTint: Color
-    get() = if (background == VentDarkColors.background) Color(0xFF241F28) else Color(0xFFF0E8ED)
+    get() = hero
 
 internal val ColorScheme.passCodeSurface: Color
     get() = Color.White
+
+internal val ColorScheme.routeOrange: Color
+    get() = Color(0xFFE8613C)

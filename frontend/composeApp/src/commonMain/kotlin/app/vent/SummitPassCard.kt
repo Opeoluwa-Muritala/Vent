@@ -1,108 +1,235 @@
 package app.vent
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import app.vent.composeapp.generated.resources.Res
 import app.vent.composeapp.generated.resources.demo_pass_code
-import app.vent.ui.theme.EventIcons
-import app.vent.ui.theme.VentTheme
-import app.vent.ui.theme.passCodeSurface
-import app.vent.ui.theme.spacing
+import app.vent.ui.theme.*
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.ui.tooling.preview.Preview
+
+/**
+ * 1:1 Pixel-Accurate Implementation of Pass.dc.html
+ * Visual Specifications:
+ * - Narrow column (.col.narrow)
+ * - H1 "Your pass"
+ * - Tag "✓ Checked in" (if checked in)
+ * - Card (padding: 22px; gap: 16px; border-radius: 26px):
+ *     - Header: subtitle "TechCon Summit 2025 · Keynote", attendee name 22sp bold
+ *     - QR code block (190x190px, border 2px dashed #7A858E, border-radius 16px, background #FFFFFF)
+ *     - Subtitle "Staff scan this at the door"
+ *     - Two-column bottom section divided by dashed border-top (2px dashed var(--line)):
+ *         - Left: "Your seat", large seat label (42sp bold, color var(--pri))
+ *         - Right: "Hall", title 15sp "Main Auditorium A"
+ * - Button .btn.alt "Directions to my seat"
+ */
+@Composable
+internal fun RedesignedPassScreen(
+    uiState: VentUiState,
+    attendeeName: String,
+    eventTitle: String,
+    onDirections: () -> Unit,
+) {
+    val spacing = MaterialTheme.spacing
+    val colors = MaterialTheme.colorScheme
+    val checkedIn = uiState.isCheckedIn
+    val seatLabel = uiState.confirmedSeat.ifBlank { "C4" }
+    val hallName = uiState.sessionDetails[uiState.session]?.room ?: "Main Auditorium A"
+
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .background(colors.background)
+                .safeDrawingPadding(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .widthIn(max = spacing.narrowMaxWidth)
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.xxl, vertical = spacing.xxxl),
+            verticalArrangement = Arrangement.spacedBy(spacing.gap),
+        ) {
+            // H1 "Your pass"
+            Text(
+                text = "Your pass",
+                style = MaterialTheme.typography.headlineLarge,
+                color = colors.onBackground,
+            )
+            LocalEventSwitcher.current?.let { switchEvent ->
+                TextButton(switchEvent) { Text("Switch event") }
+            }
+
+            // Checked in tag
+            if (checkedIn) {
+                Surface(
+                    shape = VentTagShape,
+                    color = colors.live,
+                ) {
+                    Text(
+                        text = "✓ Checked in",
+                        color = colors.onLive,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = spacing.sm + spacing.xs / 4, vertical = spacing.xs),
+                    )
+                }
+            }
+
+            // Main Pass Card (.card with 26dp radius)
+            Surface(
+                shape = VentPassCardShape,
+                color = colors.surface,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    modifier = Modifier.padding(spacing.xxl + spacing.xxs),
+                    verticalArrangement = Arrangement.spacedBy(spacing.lg),
+                ) {
+                    // Header: Subtitle + Attendee Name
+                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
+                        Text(
+                            text = "$eventTitle · Keynote",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant,
+                        )
+                        Text(
+                            text = attendeeName.ifBlank { "Attendee" },
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = colors.onSurface,
+                        )
+                    }
+
+                    // QR Code block (.qr: 190x190dp, dashed border, 16dp radius, #FFFFFF)
+                    Surface(
+                        modifier =
+                            Modifier
+                                .size(spacing.sidebarWidth - spacing.huge)
+                                .align(Alignment.CenterHorizontally),
+                        shape = VentShapes.large,
+                        color = Color.White,
+                        border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.outline),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Image(
+                                painter = painterResource(Res.drawable.demo_pass_code),
+                                contentDescription = "Booking QR appears here",
+                                modifier =
+                                    Modifier
+                                        .fillMaxSize()
+                                        .padding(spacing.md),
+                            )
+                        }
+                    }
+
+                    // QR subtitle
+                    Text(
+                        text = "Staff scan this at the door",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+
+                    // Dashed divider line and bottom row
+                    HorizontalDivider(
+                        color = colors.outline,
+                        thickness = spacing.xs / 4,
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text(
+                                text = "Your seat",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Text(
+                                text = seatLabel,
+                                style = MaterialTheme.typography.seatDisplayNumber,
+                                color = colors.primary,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = "Hall",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colors.onSurfaceVariant,
+                            )
+                            Text(
+                                text = hallName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = colors.onSurface,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Button: Directions to my seat (.btn.alt)
+            OutlinedButton(
+                onClick = onDirections,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = spacing.buttonMinHeight),
+                shape = VentButtonShape,
+                border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.primary),
+            ) {
+                Text(
+                    text = "Directions to my seat",
+                    color = colors.primary,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 internal fun SummitPassCard(
     eventTitle: String,
-    attendee: String,
+    attendeeName: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     demo: Boolean = false,
     token: String? = null,
 ) {
     val spacing = MaterialTheme.spacing
+    val qrPainter =
+        if (demo || token.isNullOrBlank()) {
+            painterResource(Res.drawable.demo_pass_code)
+        } else {
+            rememberQrCodePainter(data = token)
+        }
     Surface(
-        modifier,
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = modifier,
+        shape = VentCardShape,
+        color = MaterialTheme.colorScheme.surface,
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(spacing.xxl),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(spacing.lg),
+            modifier = Modifier.fillMaxWidth().padding(if (compact) spacing.md else spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(spacing.md),
         ) {
-            Text(eventTitle, style = MaterialTheme.typography.titleLarge)
-            Text(attendee, style = MaterialTheme.typography.headlineSmall)
-            Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.secondaryContainer) {
-                Text(
-                    "All-access",
-                    Modifier.padding(horizontal = spacing.md, vertical = spacing.sm),
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-            val codeSize = if (compact) spacing.huge * 3 else spacing.huge * 6
-            if (token != null) {
-                Surface(
-                    Modifier.size(codeSize),
-                    color = MaterialTheme.colorScheme.passCodeSurface,
-                    shape = MaterialTheme.shapes.small,
-                ) {
-                    Image(
-                        rememberQrCodePainter(token),
-                        "Verified event admission pass",
-                        Modifier.fillMaxSize().padding(spacing.lg),
-                    )
-                }
-            } else if (demo) {
-                Image(
-                    painterResource(Res.drawable.demo_pass_code),
-                    "Demo pass code",
-                    Modifier.size(codeSize),
-                )
-                Text("Demo pass", style = MaterialTheme.typography.labelLarge)
-            } else {
-                Surface(
-                    Modifier.size(codeSize),
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surface,
-                ) {
-                    Column(
-                        Modifier.padding(spacing.lg),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(painterResource(EventIcons.cameraQr), null, Modifier.size(spacing.touch))
-                        Text("Pass code not issued", style = MaterialTheme.typography.labelLarge)
-                    }
-                }
-                if (!compact) {
-                    Text(
-                        "Your QR code will appear here when your pass is issued.",
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
+            Text(eventTitle, style = MaterialTheme.typography.titleMedium)
+            Text(attendeeName, style = MaterialTheme.typography.titleLarge)
+            Image(
+                painter = qrPainter,
+                contentDescription = "Entry pass QR code",
+                modifier = Modifier.size(if (compact) spacing.sidebarWidth / 2 else spacing.sidebarWidth - spacing.huge),
+            )
         }
     }
-}
-
-@Preview
-@Composable
-private fun PassPendingLightPreview() {
-    VentTheme(darkTheme = false) { SummitPassCard("TechCon Summit 2025", "Attendee") }
-}
-
-@Preview
-@Composable
-private fun PassPendingDarkPreview() {
-    VentTheme(darkTheme = true) { SummitPassCard("TechCon Summit 2025", "Attendee") }
 }

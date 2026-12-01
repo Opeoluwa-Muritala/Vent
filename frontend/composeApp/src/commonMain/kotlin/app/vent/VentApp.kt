@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,6 +36,8 @@ import androidx.savedstate.serialization.SavedStateConfiguration
 import app.vent.data.SyncingVentLocalStore
 import app.vent.data.createVentApi
 import app.vent.data.rememberVentLocalStore
+import app.vent.ui.theme.VentButtonShape
+import app.vent.ui.theme.VentInputFieldShape
 import app.vent.ui.theme.VentTheme
 import app.vent.ui.theme.spacing
 import app.vent.ui.theme.success
@@ -120,32 +123,50 @@ data class NavItem(
 @Composable
 fun VentApp(allowLocalOrganizer: Boolean = false) {
     VentTheme(darkTheme = true) {
-        val localStore = rememberVentLocalStore()
-        val authViewModel = viewModel { AuthViewModel(createVentApi(), localStore, allowLocalOrganizer) }
+        val authStore = rememberVentLocalStore()
+        val authViewModel = viewModel { AuthViewModel(createVentApi(), authStore, allowLocalOrganizer) }
         val api = authViewModel.api
         val authState by authViewModel.state.collectAsState()
         if (authState.step != AuthStep.AUTHENTICATED) {
-            val submitEmail = if (allowLocalOrganizer) authViewModel::signInLocally else authViewModel::requestCode
             AuthFlow(
-                authState,
-                authViewModel::updateEmail,
-                authViewModel::updateCode,
-                authViewModel::requestCode,
-                authViewModel::verify,
-                authViewModel::changeEmail,
-                authViewModel::chooseEvent,
-                submitEmail,
+                state = authState,
+                actions =
+                    AuthFlowActions(
+                        email = EmailActions(authViewModel::updateEmail, authViewModel::setOrganizerIntent),
+                        code =
+                            CodeActions(
+                                authViewModel::updateCode,
+                                authViewModel::verify,
+                                authViewModel::changeEmail,
+                                authViewModel::requestCode,
+                            ),
+                        events =
+                            EventActions(
+                                authViewModel::chooseEvent,
+                                authViewModel::createEvent,
+                                authViewModel::showCreateEvent,
+                                authViewModel::showEventPicker,
+                                authViewModel::signOut,
+                            ),
+                        localDemo = authViewModel::signInLocally,
+                    ),
             )
             return@VentTheme
         }
         val account = if (authState.localAttendee) "" else authState.email.trim().lowercase()
-        val accountStore = rememberVentLocalStore(account)
+        val eventScope = authState.selectedEvent?.id.orEmpty()
+        val accountStore = rememberVentLocalStore(if (account.isEmpty()) "" else "$account:$eventScope")
         val syncStore =
             remember(accountStore, api) {
                 if (account.isEmpty()) null else SyncingVentLocalStore(accountStore, api)
             }
+        val viewModelKey =
+            "vent:${authState.signInGeneration}:${authState.selectedEvent?.id}:" +
+                "${authState.organizer}:${authState.email}:${authState.localAttendee}"
         val ventViewModel =
-            viewModel(key = "vent:${authState.signInGeneration}:${authState.organizer}:${authState.email}:${authState.localAttendee}") {
+            viewModel(
+                key = viewModelKey,
+            ) {
                 VentViewModel(
                     syncStore ?: accountStore,
                     attendeeOnly = !authState.organizer,
@@ -157,6 +178,7 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
             if (account.isEmpty()) return@LaunchedEffect
             while (true) {
                 try {
+                    authViewModel.refreshSelectedMembership()
                     ventViewModel.syncPreferences()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -170,17 +192,17 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
         val onAction = ventViewModel::onAction
         val attendeeItems =
             listOf(
-                NavItem(VentScreen.SCHEDULE, "Sessions", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
-                NavItem(VentScreen.SEAT, "Seat Map", Icons.Outlined.Chair, Icons.Filled.Chair),
+                NavItem(VentScreen.SCHEDULE, "Schedule", Icons.Outlined.CalendarMonth, Icons.Filled.CalendarMonth),
+                NavItem(VentScreen.PROFILE, "Pass", Icons.Outlined.Badge, Icons.Filled.Badge),
                 NavItem(VentScreen.QUESTS, "Quests", Icons.Outlined.EmojiEvents, Icons.Filled.EmojiEvents),
-                NavItem(VentScreen.PROFILE, "Summit Pass", Icons.Outlined.Badge, Icons.Filled.Badge),
+                NavItem(VentScreen.WRAPPED, "Profile", Icons.Outlined.Person, Icons.Filled.Person),
             )
         val organizerItems =
             listOf(
-                NavItem(VentScreen.ORGANIZER, "Events", Icons.Outlined.Event, Icons.Filled.Event),
-                NavItem(VentScreen.SCHEDULE, "Sessions", Icons.Outlined.ViewTimeline, Icons.Filled.ViewTimeline),
+                NavItem(VentScreen.ORGANIZER, "Today", Icons.Outlined.Event, Icons.Filled.Event),
+                NavItem(VentScreen.SCHEDULE, "Schedule", Icons.Outlined.ViewTimeline, Icons.Filled.ViewTimeline),
                 NavItem(VentScreen.QUESTS, "Quests", Icons.Outlined.EmojiEvents, Icons.Filled.EmojiEvents),
-                NavItem(VentScreen.PROFILE, "Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
+                NavItem(VentScreen.SETUP, "Setup", Icons.Outlined.Settings, Icons.Filled.Settings),
             )
         val items = if (uiState.role == DemoRole.ATTENDEE) attendeeItems else organizerItems
         val inOperations =
@@ -193,44 +215,54 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
                         .Color(it)
                 },
         ) {
-            ProvideAttendeePass(api, authState.events.firstOrNull()) {
-                BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val expanded = maxWidth >= MaterialTheme.spacing.detailBreakpoint
-                    if (expanded) {
-                        Row(Modifier.fillMaxSize()) {
-                            if (!inOperations) VentRail(items, uiState.screen, { onAction(VentAction.Navigate(it)) }, uiState.role)
-                            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                    Box(
-                                        Modifier
-                                            .fillMaxHeight()
-                                            .fillMaxWidth()
-                                            .widthIn(max = MaterialTheme.spacing.contentMax),
-                                    ) {
-                                        VentSurface(uiState, onAction, true, authState.email, authViewModel::signOut)
+            CompositionLocalProvider(LocalEventSwitcher provides if (authState.localAttendee) null else authViewModel::showEventPicker) {
+                ProvideAttendeePass(api, authState.selectedEvent) {
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                        val expanded = maxWidth >= MaterialTheme.spacing.detailBreakpoint
+                        if (expanded) {
+                            Row(Modifier.fillMaxSize()) {
+                                if (!inOperations) {
+                                    RedesignedSideNavigation(
+                                        items = items,
+                                        selected = uiState.screen,
+                                        onSelect = { onAction(VentAction.Navigate(it)) },
+                                        isOrganizer = uiState.role == DemoRole.ORGANIZER,
+                                    )
+                                }
+                                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                        Box(
+                                            Modifier
+                                                .fillMaxHeight()
+                                                .fillMaxWidth()
+                                                .widthIn(max = MaterialTheme.spacing.contentMax),
+                                        ) {
+                                            VentSurface(uiState, onAction, true, authState.email, authViewModel::signOut)
+                                        }
                                     }
                                 }
                             }
-                        }
-                    } else {
-                        Scaffold(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            bottomBar = {
-                                if (uiState.role == DemoRole.ATTENDEE && uiState.screen != VentScreen.SCANNER) {
-                                    VentBottomBar(items, uiState.screen) { onAction(VentAction.Navigate(it)) }
-                                } else if (!inOperations && uiState.screen != VentScreen.SCANNER) {
-                                    val selected = if (uiState.screen == VentScreen.SETUP) VentScreen.PROFILE else uiState.screen
-                                    VentBottomBar(items, selected) { onAction(VentAction.Navigate(it)) }
+                        } else {
+                            Scaffold(
+                                containerColor = MaterialTheme.colorScheme.background,
+                                bottomBar = {
+                                    if (!inOperations && uiState.screen != VentScreen.SCANNER) {
+                                        RedesignedBottomNavigation(
+                                            items = items,
+                                            selected = uiState.screen,
+                                            onSelect = { onAction(VentAction.Navigate(it)) },
+                                        )
+                                    }
+                                },
+                            ) { padding ->
+                                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
+                                    VentSurface(uiState, onAction, false, authState.email, authViewModel::signOut)
                                 }
-                            },
-                        ) { padding ->
-                            Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                                VentSurface(uiState, onAction, false, authState.email, authViewModel::signOut)
                             }
                         }
                     }
+                    SessionReminderHost(uiState, onAction)
                 }
-                SessionReminderHost(uiState, onAction)
             }
         }
     }
@@ -288,24 +320,54 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
             entryProvider =
                 entryProvider {
                     entry<EventRoute> { EventHome(uiState, onAction, expanded) }
-                    entry<ScheduleRoute> { SessionsHome(uiState, onAction) }
-                    entry<SeatRoute> { SeatSelectionScreen(uiState, onAction) }
-                    entry<QuestsRoute> { SummitScreen(VentScreen.QUESTS, uiState, onAction, email) }
-                    entry<ProfileRoute> {
+                    entry<ScheduleRoute> {
                         if (uiState.role == DemoRole.ORGANIZER) {
-                            OrganizerOperations(VentScreen.SETUP, uiState, onAction, onSignOut)
+                            RedesignedOrgScheduleScreen(uiState, onAction)
                         } else {
-                            SummitScreen(VentScreen.PROFILE, uiState, onAction, email, onSignOut)
+                            SessionsHome(uiState, onAction)
                         }
                     }
-                    entry<OrganizerRoute> { OrganizerDashboard(uiState, expanded, onAction) }
-                    entry<PeopleRoute> { AttendeeImportScreen(uiState.attendees, onAction) }
+                    entry<SeatRoute> {
+                        if (uiState.role == DemoRole.ORGANIZER) {
+                            RedesignedOrganizerSeatingScreen(uiState, onAction)
+                        } else {
+                            RedesignedDirectionsScreen(uiState) { onAction(VentAction.Navigate(VentScreen.PROFILE)) }
+                        }
+                    }
+                    entry<QuestsRoute> {
+                        RedesignedQuestsScreen(uiState, email, onAction) {
+                            onAction(VentAction.Navigate(VentScreen.WRAPPED))
+                        }
+                    }
+                    entry<ProfileRoute> {
+                        if (uiState.role == DemoRole.ORGANIZER) {
+                            RedesignedEventSetupScreen(uiState, onAction, onSignOut)
+                        } else {
+                            RedesignedPassScreen(
+                                uiState = uiState,
+                                attendeeName = email,
+                                eventTitle = uiState.eventTitle,
+                                onDirections = { onAction(VentAction.Navigate(VentScreen.SEAT)) },
+                            )
+                        }
+                    }
+                    entry<OrganizerRoute> { RedesignedOrganizerMainScreen(uiState, onAction) }
+                    entry<PeopleRoute> { RedesignedAttendeesScreen(uiState, onAction) }
                     entry<ScannerRoute> { ScanEntry(uiState, onAction) }
-                    entry<WrappedRoute> { SummitScreen(VentScreen.WRAPPED, uiState, onAction) }
-                    entry<DoorRoute> { OrganizerOperations(VentScreen.DOOR, uiState, onAction) }
-                    entry<OccupancyRoute> { OrganizerOperations(VentScreen.OCCUPANCY, uiState, onAction) }
-                    entry<ControlsRoute> { OrganizerOperations(VentScreen.CONTROLS, uiState, onAction) }
-                    entry<SetupRoute> { OrganizerOperations(VentScreen.SETUP, uiState, onAction, onSignOut) }
+                    entry<WrappedRoute> {
+                        if (uiState.role == DemoRole.ORGANIZER) {
+                            RedesignedProfileScreen(uiState, email, onSignOut) { preferences ->
+                                (uiState.preferences - preferences).forEach { onAction(VentAction.TogglePreference(it)) }
+                                (preferences - uiState.preferences).forEach { onAction(VentAction.TogglePreference(it)) }
+                            }
+                        } else {
+                            RedesignedWrappedScreen(uiState) { onAction(VentAction.Navigate(VentScreen.QUESTS)) }
+                        }
+                    }
+                    entry<DoorRoute> { RedesignedDoorCheckInScreen(uiState, onAction) }
+                    entry<OccupancyRoute> { RedesignedOccupancyScreen(uiState, onAction) }
+                    entry<ControlsRoute> { RedesignedLiveControlsScreen(uiState, onAction) }
+                    entry<SetupRoute> { RedesignedEventSetupScreen(uiState, onAction, onSignOut) }
                     entry<ProjectorRoute> {
                         if (expanded) {
                             SummitScreen(VentScreen.PROJECTOR, uiState, onAction)
@@ -599,81 +661,132 @@ private fun OrganizerStatusTile(
     }
 }
 
+/**
+ * 1:1 Pixel-Accurate Implementation of .nav (Bottom Tabs)
+ * Visual Specifications:
+ * - display: grid, repeat(4, 1fr)
+ * - padding: 8px 12px 16px
+ * - background: var(--card)
+ * - font-size: 12px
+ * - a: padding 15px 0, border-radius 14px, color: var(--muted), font-weight: 500
+ * - a[aria-current="page"]: background: var(--priBox), color: var(--onPriBox), font-weight: 700
+ */
 @Composable
-private fun VentBottomBar(
+private fun RedesignedBottomNavigation(
     items: List<NavItem>,
     selected: VentScreen,
     onSelect: (VentScreen) -> Unit,
 ) {
-    NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest) {
-        items.forEach { item ->
-            NavigationBarItem(
-                selected = selected == item.screen,
-                onClick = { onSelect(item.screen) },
-                icon = { NavigationGlyph(item) },
-                label = { Text(item.label) },
-                colors =
-                    NavigationBarItemDefaults.colors(
-                        indicatorColor = androidx.compose.ui.graphics.Color.Transparent,
-                        selectedIconColor = MaterialTheme.colorScheme.primary,
-                    ),
-            )
+    val spacing = MaterialTheme.spacing
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        color = colors.surface,
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = spacing.md, vertical = spacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items.forEach { item ->
+                val isSelected = selected == item.screen
+                Surface(
+                    shape = VentButtonShape,
+                    color = if (isSelected) colors.primaryContainer else colors.surface,
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .clickable { onSelect(item.screen) },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = spacing.md + spacing.xxs),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
+/**
+ * 1:1 Pixel-Accurate Implementation of .v.desk .side (Desktop Sidebar)
+ * Visual Specifications:
+ * - width: 220px
+ * - padding: 28px 16px
+ * - background: var(--card)
+ * - gap: 6px
+ * - b: font-size 22px, padding 0 12px 20px
+ * - a: padding 14px 12px, border-radius 12px, color: var(--muted)
+ * - a[aria-current="page"]: background: var(--priBox), color: var(--onPriBox), font-weight: 700
+ */
 @Composable
-private fun NavigationGlyph(item: NavItem) {
-    val icons = app.vent.ui.theme.EventIcons
-    val resource =
-        when (item.screen) {
-            VentScreen.SCHEDULE -> icons.calendar
-            VentScreen.SEAT -> icons.seat
-            VentScreen.QUESTS -> icons.questTrophy
-            VentScreen.PROFILE -> if (item.label == "Settings") icons.settingsGear else icons.pass
-            else -> icons.calendar
-        }
-    Icon(
-        org.jetbrains.compose.resources
-            .painterResource(resource),
-        item.label,
-    )
-}
-
-@Composable private fun VentRail(
+private fun RedesignedSideNavigation(
     items: List<NavItem>,
     selected: VentScreen,
     onSelect: (VentScreen) -> Unit,
-    role: DemoRole,
+    isOrganizer: Boolean,
 ) {
-    NavigationRail(header = {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(MaterialTheme.spacing.lg))
-            VentMark(MaterialTheme.colorScheme.primary, Modifier.size(MaterialTheme.spacing.touch))
-            Spacer(Modifier.height(MaterialTheme.spacing.xxl))
-        }
-    }) {
-        items.forEach { item ->
-            NavigationRailItem(
-                selected =
-                    selected == item.screen,
-                onClick = { onSelect(item.screen) },
-                icon = { Icon(item.icon, item.label) },
-                label = { Text(item.label) },
+    val spacing = MaterialTheme.spacing
+    val colors = MaterialTheme.colorScheme
+
+    Surface(
+        modifier =
+            Modifier
+                .width(spacing.sidebarWidth)
+                .fillMaxHeight(),
+        color = colors.surface,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = spacing.lg, vertical = spacing.gutter),
+            verticalArrangement = Arrangement.spacedBy(spacing.sm - spacing.xxs),
+        ) {
+            Text(
+                text = if (isOrganizer) "Vent Organizer" else "Vent",
+                style = MaterialTheme.typography.headlineSmall,
+                color = colors.onSurface,
+                modifier = Modifier.padding(start = spacing.md, end = spacing.md, bottom = spacing.xxl),
             )
+
+            items.forEach { item ->
+                val isSelected = selected == item.screen
+                Surface(
+                    shape = VentInputFieldShape,
+                    color = if (isSelected) colors.primaryContainer else colors.surface,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable { onSelect(item.screen) },
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = spacing.md, vertical = spacing.gap),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Text(
+                            text = item.label,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+                            color = if (isSelected) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
         }
-        ;Spacer(Modifier.weight(1f))
-        Text(
-            if (role ==
-                DemoRole.ORGANIZER
-            ) {
-                "Organizer"
-            } else {
-                "Attendee"
-            },
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(MaterialTheme.spacing.lg))
     }
 }
