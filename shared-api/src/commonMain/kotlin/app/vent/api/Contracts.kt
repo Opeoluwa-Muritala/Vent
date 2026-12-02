@@ -80,6 +80,7 @@ import kotlinx.serialization.Serializable
     val seedArgb: String,
     val sessions: List<SessionDto> = emptyList(),
     val role: String? = null,
+    val published: Boolean = true,
 )
 
 @Serializable data class UserPreferencesDto(
@@ -94,6 +95,14 @@ import kotlinx.serialization.Serializable
     val seedArgb: String,
     val coverImageUrl: String? = null,
     val requestId: String? = null,
+)
+
+@Serializable data class UpdateEventRequest(
+    val title: String,
+    val startsAt: String,
+    val endsAt: String,
+    val seedArgb: String,
+    val published: Boolean,
 )
 
 @Serializable
@@ -119,6 +128,14 @@ data class EventMembershipDto(
     val height: Double,
     val seats: List<SeatDto>,
     val elements: List<HallElementDto>,
+)
+
+@Serializable data class CreateHallRequest(
+    val name: String,
+    val width: Double = 10.0,
+    val height: Double = 10.0,
+    val seats: List<SeatDto> = emptyList(),
+    val elements: List<HallElementDto> = emptyList(),
 )
 
 @Serializable data class SaveHallLayoutRequest(

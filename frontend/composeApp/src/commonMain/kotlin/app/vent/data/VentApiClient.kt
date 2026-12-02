@@ -28,10 +28,20 @@ interface VentApi {
 
     suspend fun createEvent(request: CreateEventRequest): EventDto = error("Event creation is unavailable")
 
+    suspend fun updateEvent(eventId: String, request: UpdateEventRequest): EventDto = error("Event updates are unavailable")
+
+    suspend fun createEventQuest(eventId: String, request: CreateQuestRequest): QuestDto = error("Quest creation is unavailable")
+
+    suspend fun updateEventQuest(eventId: String, questId: String, request: CreateQuestRequest): QuestDto = error("Quest updates are unavailable")
+
     suspend fun eventMembership(eventId: String): EventMembershipDto? =
         events().firstOrNull { it.id == eventId }?.role?.let { EventMembershipDto(eventId, it) }
 
     suspend fun eventAttendees(eventId: String): List<EventAttendeeDto> = error("Attendee listing is unavailable")
+
+    suspend fun createHall(eventId: String, request: CreateHallRequest): HallDto = error("Venue creation is unavailable")
+
+    suspend fun createSession(request: CreateSessionRequest): SessionDto = error("Session creation is unavailable")
 
     suspend fun importEventAttendees(
         eventId: String,
@@ -163,9 +173,73 @@ class VentApiClient(
         return response.body()
     }
 
+    override suspend fun updateEvent(eventId: String, request: UpdateEventRequest): EventDto {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        val response = withSession { accessToken ->
+            client.put("$baseUrl/api/v1/events/$eventId") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }
+        check(response.status.isSuccess()) { "Event update failed" }
+        return response.body()
+    }
+
+    override suspend fun createEventQuest(eventId: String, request: CreateQuestRequest): QuestDto {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        val response = withSession { accessToken ->
+            client.post("$baseUrl/api/v1/events/$eventId/quests") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }
+        check(response.status.isSuccess()) { "Quest creation failed" }
+        return response.body()
+    }
+
+    override suspend fun updateEventQuest(eventId: String, questId: String, request: CreateQuestRequest): QuestDto {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")) && questId.matches(Regex("[0-9a-fA-F-]{36}")))
+        val response = withSession { accessToken ->
+            client.put("$baseUrl/api/v1/events/$eventId/quests/$questId") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }
+        check(response.status.isSuccess()) { "Quest update failed" }
+        return response.body()
+    }
+
     override suspend fun eventImages(eventId: String): EventImagesDto {
         require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
         return authorizedGet("/api/v1/events/$eventId/images")
+    }
+
+    override suspend fun createHall(eventId: String, request: CreateHallRequest): HallDto {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        val response = withSession { accessToken ->
+            client.post("$baseUrl/api/v1/events/$eventId/halls") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }
+        check(response.status.isSuccess()) { "Venue creation failed" }
+        return response.body()
+    }
+
+    override suspend fun createSession(request: CreateSessionRequest): SessionDto {
+        val response = withSession { accessToken ->
+            client.post("$baseUrl/api/v1/sessions") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(request)
+            }
+        }
+        check(response.status.isSuccess()) { "Session creation failed" }
+        return response.body()
     }
 
     override suspend fun uploadEventImage(

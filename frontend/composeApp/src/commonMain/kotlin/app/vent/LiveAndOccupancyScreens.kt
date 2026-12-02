@@ -36,10 +36,11 @@ internal fun RedesignedLiveControlsScreen(
 ) {
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
-    val keynote =
-        uiState.sessionDetails[uiState.session] ?: SummitSession.KEYNOTE.let {
-            SessionDetails(it.title, it.time, it.room, it.speaker)
-        }
+    val keynote = uiState.sessionDetails[uiState.session] ?: if (uiState.liveEventData) {
+        SessionDetails("No session selected", "", "", "")
+    } else {
+        SummitSession.KEYNOTE.let { SessionDetails(it.title, it.time, it.room, it.speaker) }
+    }
 
     var isCreatingPoll by rememberSaveable { mutableStateOf(false) }
     var pollQuestion by remember { mutableStateOf("") }
@@ -392,6 +393,35 @@ internal fun RedesignedOccupancyScreen(
             )
 
             Text("Occupancy", style = MaterialTheme.typography.headlineLarge)
+
+            if (uiState.liveEventData) {
+                val sessions = uiState.sessionDetails.keys.toList()
+                if (sessions.isEmpty()) {
+                    Surface(shape = VentCardShape, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+                        Text("This event has no sessions yet.", Modifier.padding(spacing.lg), style = MaterialTheme.typography.bodyMedium)
+                    }
+                } else {
+                    sessions.forEach { session ->
+                        val details = uiState.sessionDetails.getValue(session)
+                        Surface(shape = VentCardShape, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                                Text(details.title, style = MaterialTheme.typography.titleLarge)
+                                Text("${details.room} · ${details.time}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Text("Seat occupancy is shown after a layout is configured for this session.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                OutlinedButton(
+                                    onClick = {
+                                        dispatch(VentAction.OpenSession(session))
+                                        dispatch(VentAction.Navigate(VentScreen.SEAT))
+                                    },
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight),
+                                    shape = VentButtonShape,
+                                ) { Text("View seating", style = MaterialTheme.typography.labelLarge) }
+                            }
+                        }
+                    }
+                }
+                return@Column
+            }
 
             Surface(shape = VentSegContainerShape, color = colors.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(spacing.xs), horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {

@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -45,6 +48,8 @@ internal fun RedesignedQuestsScreen(
     var activeQuestModal by rememberSaveable { mutableStateOf<QuestDefinition?>(null) }
     var selectedOption by rememberSaveable { mutableStateOf<String?>(null) }
     var actionPendingApproval by rememberSaveable { mutableStateOf(false) }
+    var editingEventQuest by remember { mutableStateOf<app.vent.api.QuestDto?>(null) }
+    var creatingEventQuest by rememberSaveable { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier =
@@ -71,7 +76,19 @@ internal fun RedesignedQuestsScreen(
                 color = colors.onBackground,
             )
 
-            if (isExpanded) {
+            if (uiState.liveEventData) {
+                EventQuestManagement(
+                    quests = uiState.eventQuests,
+                    message = uiState.message,
+                    canEdit = uiState.role == DemoRole.ORGANIZER,
+                    onCreate = { creatingEventQuest = true },
+                    onEdit = { editingEventQuest = it },
+                )
+            }
+
+            if (uiState.liveEventData) {
+                Text("Quest progress and rewards are scoped to ${uiState.eventTitle}.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+            } else if (isExpanded) {
                 // Desktop 2-Column Responsive Grid (.cols)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -87,6 +104,7 @@ internal fun RedesignedQuestsScreen(
                             totalPoints = totalEarned,
                             questDefinitions = uiState.questDefinitions,
                             responses = responses.keys,
+                            showDemoQuests = !uiState.liveEventData,
                             onOpenQuest = { activeQuestModal = it },
                         )
                     }
@@ -112,6 +130,7 @@ internal fun RedesignedQuestsScreen(
                         totalPoints = totalEarned,
                         questDefinitions = uiState.questDefinitions,
                         responses = responses.keys,
+                        showDemoQuests = !uiState.liveEventData,
                         onOpenQuest = { activeQuestModal = it },
                     )
                     QuestsRightColumn(
@@ -208,6 +227,102 @@ internal fun RedesignedQuestsScreen(
             },
         )
     }
+
+    if (creatingEventQuest || editingEventQuest != null) {
+        EventQuestEditorDialog(
+            quest = editingEventQuest,
+            close = { creatingEventQuest = false; editingEventQuest = null },
+        ) { type, target, points ->
+            val existing = editingEventQuest
+            if (existing == null) dispatch(VentAction.CreateEventQuest(type, target, points))
+            else dispatch(VentAction.UpdateEventQuest(existing.id, type, target, points))
+            creatingEventQuest = false
+            editingEventQuest = null
+        }
+    }
+}
+
+@Composable
+private fun EventQuestManagement(
+    quests: List<app.vent.api.QuestDto>,
+    message: String?,
+    canEdit: Boolean,
+    onCreate: () -> Unit,
+    onEdit: (app.vent.api.QuestDto) -> Unit,
+) {
+    val spacing = MaterialTheme.spacing
+    Surface(shape = VentCardShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("Event quests", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                if (canEdit) {
+                    Button(onCreate, modifier = Modifier.heightIn(min = spacing.buttonMinHeight)) {
+                        Icon(Icons.Outlined.Add, contentDescription = "Create event quest")
+                        Text("Create")
+                    }
+                }
+            }
+            message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            if (quests.isEmpty()) {
+                Text("No quests have been created for this event yet.", style = MaterialTheme.typography.bodyMedium)
+            }
+            quests.forEach { quest ->
+                ListItem(
+                    headlineContent = { Text(quest.badge.name) },
+                    supportingContent = {
+                        Text("${quest.current}/${quest.target} ${quest.type.replace('_', ' ').lowercase()} · ${quest.points} points · ${quest.badge.description}")
+                    },
+                    trailingContent = if (canEdit) {
+                        {
+                        IconButton(onClick = { onEdit(quest) }) {
+                            Icon(Icons.Outlined.Edit, contentDescription = "Edit ${quest.badge.name}")
+                        }
+                        }
+                    } else null,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EventQuestEditorDialog(
+    quest: app.vent.api.QuestDto?,
+    close: () -> Unit,
+    save: (type: String, target: Int, points: Int) -> Unit,
+) {
+    var type by rememberSaveable(quest?.id) { mutableStateOf(quest?.type ?: "SESSIONS_CHECKED_IN") }
+    var target by rememberSaveable(quest?.id) { mutableStateOf((quest?.target ?: 1).toString()) }
+    var points by rememberSaveable(quest?.id) { mutableStateOf((quest?.points ?: 10).toString()) }
+    val targetValue = target.toIntOrNull()
+    val pointsValue = points.toIntOrNull()
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(if (quest == null) "Create event quest" else "Edit event quest") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.md)) {
+                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    listOf("SESSIONS_CHECKED_IN", "POLLS_ANSWERED").forEachIndexed { index, value ->
+                        SegmentedButton(
+                            selected = type == value,
+                            onClick = { type = value },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        ) { Text(if (index == 0) "Check-ins" else "Polls") }
+                    }
+                }
+                OutlinedTextField(target, { target = it.filter(Char::isDigit).take(3) }, label = { Text("Required completions") }, singleLine = true)
+                OutlinedTextField(points, { points = it.filter(Char::isDigit).take(4) }, label = { Text("Points") }, singleLine = true)
+                Text("This quest belongs to this event and is visible to its attendees.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { save(type, checkNotNull(targetValue), checkNotNull(pointsValue)) },
+                enabled = targetValue != null && targetValue in 1..100 && pointsValue != null && pointsValue in 0..1000,
+            ) { Text("Save quest") }
+        },
+        dismissButton = { TextButton(close) { Text("Cancel") } },
+    )
 }
 
 @Composable
@@ -215,6 +330,7 @@ private fun QuestsLeftColumn(
     totalPoints: Int,
     questDefinitions: List<QuestDefinition>,
     responses: Set<String>,
+    showDemoQuests: Boolean,
     onOpenQuest: (QuestDefinition) -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
@@ -263,7 +379,11 @@ private fun QuestsLeftColumn(
             QuestDefinition("Keynote quiz", "Quiz", "What was the core architectural pattern introduced in the keynote?", 10),
         )
 
-    val questsToDisplay = if (questDefinitions.isNotEmpty()) questDefinitions else defaultQuests
+    val questsToDisplay = when {
+        questDefinitions.isNotEmpty() -> questDefinitions
+        showDemoQuests -> defaultQuests
+        else -> emptyList()
+    }
 
     questsToDisplay.forEach { quest ->
         val isCompleted = quest.title in responses
@@ -507,7 +627,7 @@ internal fun RedesignedWrappedScreen(
                     }
 
                     Text(
-                        text = "TechCon Summit 2025",
+                        text = uiState.eventTitle,
                         style = MaterialTheme.typography.displayMedium,
                         color = colors.onHero,
                     )

@@ -40,8 +40,8 @@ internal fun SessionsHome(
     val organizer = ui.role == DemoRole.ORGANIZER
 
     val allSessions =
-        remember(ui.sessionDetails) {
-            (SummitSession.entries + ui.sessionDetails.keys).distinct().map { session ->
+        remember(ui.sessionDetails, ui.liveEventData) {
+            (if (ui.liveEventData) ui.sessionDetails.keys.toList() else SummitSession.entries + ui.sessionDetails.keys).distinct().map { session ->
                 val details = ui.sessionDetails[session] ?: SessionDetails(session.title, session.time, session.room, session.speaker)
                 session to details
             }
@@ -141,7 +141,7 @@ internal fun SessionsHome(
                     modifier = Modifier.padding(spacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
-                    for (day in 1..ui.eventDays.coerceAtLeast(2)) {
+                    for (day in 1..ui.eventDays.coerceAtLeast(1)) {
                         val isSelected = selectedDay == day
                         Surface(
                             shape = VentSegButtonShape,

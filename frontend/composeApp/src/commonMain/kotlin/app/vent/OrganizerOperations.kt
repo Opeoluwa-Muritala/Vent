@@ -1,7 +1,6 @@
 package app.vent
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -21,7 +20,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import app.vent.composeapp.generated.resources.Res
 import app.vent.composeapp.generated.resources.conference_stage
@@ -29,7 +27,6 @@ import app.vent.ui.theme.VentTheme
 import app.vent.ui.theme.spacing
 import app.vent.ui.theme.success
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 
 @Composable
@@ -286,7 +283,7 @@ private fun OccupancyOperations(
     dispatch: (VentAction) -> Unit,
 ) {
     val space = MaterialTheme.spacing
-    val sessions = (SummitSession.entries + ui.sessionDetails.keys).distinct()
+    val sessions = (if (ui.liveEventData) ui.sessionDetails.keys else SummitSession.entries + ui.sessionDetails.keys).distinct()
 
     fun hall(session: SummitSession): String = ui.sessionDetails[session]?.room ?: session.room
     val halls = sessions.groupBy(::hall)
@@ -294,7 +291,7 @@ private fun OccupancyOperations(
     val hallSessions = halls[activeHall] ?: listOf(ui.session)
     var selectedName by rememberSaveable { mutableStateOf(ui.session.name) }
     val selected = hallSessions.firstOrNull { it.name == selectedName } ?: hallSessions.first()
-    val rows = if (selected == ui.session) ui.venueRows else ui.seating[selected]?.rows ?: initialVenueRows()
+    val rows = if (selected == ui.session) ui.venueRows else ui.seating[selected]?.rows ?: if (ui.liveEventData) emptyList() else initialVenueRows()
     val assignedLabels =
         ui.seatAssignments[selected]
             .orEmpty()
@@ -519,37 +516,13 @@ private fun SetupOperations(
             OpsCard {
                 OpsHeading(Icons.Outlined.CalendarMonth, "Event details")
                 OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(), label = { Text("Event title") }, singleLine = true)
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Event days", Modifier.weight(1f))
-                    IconButton({ dispatch(VentAction.SetEventDays(ui.eventDays - 1)) }, enabled = ui.eventDays > 1) {
-                        Icon(Icons.Outlined.Remove, "Remove event day")
-                    }
-                    Text(ui.eventDays.toString())
-                    IconButton({ dispatch(VentAction.SetEventDays(ui.eventDays + 1)) }, enabled = ui.eventDays < MAX_EVENT_DAYS) {
-                        Icon(Icons.Outlined.Add, "Add event day")
-                    }
-                }
+                Text("${ui.eventStartsAt.substringBefore('T')} – ${ui.eventEndsAt.substringBefore('T')}", style = MaterialTheme.typography.bodyMedium)
                 ui.message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                val rowColors = ListItemDefaults.colors(containerColor = Color.Transparent)
-                ListItem(headlineContent = { Text("Allow attendee seat changes") }, trailingContent = {
-                    Switch(ui.seatSelectionOpen, { dispatch(VentAction.SetSeatSelectionOpen(it)) })
-                }, colors = rowColors)
-                ListItem(
-                    headlineContent = { Text(ui.session.room) },
-                    overlineContent = { Text("Venue") },
-                    leadingContent = { Icon(Icons.Outlined.LocationOn, null) },
-                    colors = rowColors,
-                )
+                OutlinedButton(
+                    { dispatch(VentAction.Navigate(VentScreen.SEAT)) },
+                    Modifier.fillMaxWidth().heightIn(min = space.buttonMinHeight),
+                ) { Text("Manage venue and seating") }
             }
-            Image(
-                painterResource(Res.drawable.conference_stage),
-                "Conference stage",
-                Modifier
-                    .fillMaxWidth()
-                    .height(space.heroIcon * 2)
-                    .clip(MaterialTheme.shapes.large),
-                contentScale = ContentScale.Crop,
-            )
             OpsCard {
                 OpsHeading(Icons.Outlined.Palette, "Current theme")
                 val scheme = MaterialTheme.colorScheme
@@ -601,6 +574,13 @@ private fun SetupOperations(
                     title.isNotBlank() && title.trim() != ui.eventTitle,
             ) {
                 Text("Save")
+            }
+            OutlinedButton(
+                { dispatch(VentAction.ToggleEventPublication) },
+                Modifier.fillMaxWidth().height(space.action),
+                enabled = ui.liveEventData,
+            ) {
+                Text(if (ui.eventPublished) "Unpublish event" else "Publish event")
             }
             OutlinedButton({ dispatch(VentAction.Navigate(VentScreen.SCHEDULE)) }, Modifier.fillMaxWidth()) {
                 Text("Preview Attendee Schedule")

@@ -45,10 +45,13 @@ internal fun RedesignedOrganizerMainScreen(
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
 
-    val keynote =
-        uiState.sessionDetails[SummitSession.KEYNOTE] ?: SummitSession.KEYNOTE.let {
-            SessionDetails(it.title, it.time, it.room, it.speaker)
-        }
+    val sessions = if (uiState.liveEventData) uiState.sessionDetails.keys.toList() else SummitSession.entries + uiState.sessionDetails.keys
+    val currentSession = sessions.firstOrNull { uiState.sessionDetails[it]?.phase == SessionPhase.LIVE } ?: sessions.firstOrNull()
+    val keynote = currentSession?.let { uiState.sessionDetails[it] } ?: if (uiState.liveEventData) {
+        SessionDetails("No sessions scheduled yet", "", "Create a session from Schedule", "")
+    } else {
+        SummitSession.KEYNOTE.let { SessionDetails(it.title, it.time, it.room, it.speaker) }
+    }
 
     BoxWithConstraints(
         modifier =
@@ -72,7 +75,7 @@ internal fun RedesignedOrganizerMainScreen(
             // Header: Subtitle + H1
             Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
                 Text(
-                    text = "Organizer · TechCon Summit 2025 · Day 1",
+                    text = "Organizer · ${uiState.eventTitle}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
@@ -94,7 +97,14 @@ internal fun RedesignedOrganizerMainScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(spacing.gap),
                     ) {
-                        OrganizerMainLeftColumn(keynote = keynote, dispatch = dispatch)
+                        OrganizerMainLeftColumn(
+                            keynote = keynote,
+                            sessionCount = sessions.size,
+                            attendeeCount = uiState.attendees.size,
+                            questCount = if (uiState.liveEventData) uiState.eventQuests.size else uiState.questDefinitions.size,
+                            hasSession = currentSession != null,
+                            dispatch = dispatch,
+                        )
                     }
 
                     Column(
@@ -110,7 +120,14 @@ internal fun RedesignedOrganizerMainScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(spacing.gap),
                 ) {
-                    OrganizerMainLeftColumn(keynote = keynote, dispatch = dispatch)
+                    OrganizerMainLeftColumn(
+                        keynote = keynote,
+                        sessionCount = sessions.size,
+                        attendeeCount = uiState.attendees.size,
+                        questCount = if (uiState.liveEventData) uiState.eventQuests.size else uiState.questDefinitions.size,
+                        hasSession = currentSession != null,
+                        dispatch = dispatch,
+                    )
                     OrganizerMainRightColumn(dispatch = dispatch)
                 }
             }
@@ -121,6 +138,10 @@ internal fun RedesignedOrganizerMainScreen(
 @Composable
 private fun OrganizerMainLeftColumn(
     keynote: SessionDetails,
+    sessionCount: Int,
+    attendeeCount: Int,
+    questCount: Int,
+    hasSession: Boolean,
     dispatch: (VentAction) -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
@@ -138,7 +159,7 @@ private fun OrganizerMainLeftColumn(
         ) {
             Surface(shape = VentTagShape, color = colors.live) {
                 Text(
-                    text = "Up next · 10:00 AM",
+                text = if (hasSession) "Up next · ${keynote.time}" else "Event setup",
                     color = colors.onLive,
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(horizontal = spacing.sm + spacing.xs / 4, vertical = spacing.xs),
@@ -164,7 +185,7 @@ private fun OrganizerMainLeftColumn(
             }
 
             Button(
-                onClick = { dispatch(VentAction.Navigate(VentScreen.CONTROLS)) },
+                onClick = { dispatch(VentAction.Navigate(if (hasSession) VentScreen.CONTROLS else VentScreen.SCHEDULE)) },
                 modifier =
                     Modifier
                         .fillMaxWidth()
@@ -176,7 +197,7 @@ private fun OrganizerMainLeftColumn(
                         contentColor = colors.onPrimary,
                     ),
             ) {
-                Text("Start session", style = MaterialTheme.typography.labelLarge)
+                Text(if (hasSession) "Start session" else "Create a session", style = MaterialTheme.typography.labelLarge)
             }
         }
     }
@@ -186,9 +207,9 @@ private fun OrganizerMainLeftColumn(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(spacing.sm),
     ) {
-        OrgStatBox(number = "0/1", label = "Checked in", modifier = Modifier.weight(1f))
-        OrgStatBox(number = "1/1", label = "Seated", modifier = Modifier.weight(1f))
-        OrgStatBox(number = "4", label = "Sessions", modifier = Modifier.weight(1f))
+        OrgStatBox(number = attendeeCount.toString(), label = "Attendees", modifier = Modifier.weight(1f))
+        OrgStatBox(number = sessionCount.toString(), label = "Sessions", modifier = Modifier.weight(1f))
+        OrgStatBox(number = questCount.toString(), label = "Quests", modifier = Modifier.weight(1f))
     }
 }
 

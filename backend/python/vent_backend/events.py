@@ -75,7 +75,11 @@ def event_dto(event):
     sessions = db().scalars(select(Session).where(Session.event_id == event.id)).all()
     member = db().get(Membership, (event.id, g.user.id))
     return dict(
-        event.payload, id=event.id, sessions=[s.payload for s in sessions], role=member.role if member else None
+        event.payload,
+        id=event.id,
+        sessions=[s.payload for s in sessions],
+        role=member.role if member else None,
+        published=event.published,
     )
 
 
@@ -162,6 +166,22 @@ def create_event():
         )
     )
     return event_dto(event), 201
+
+
+@api.put("/events/<identifier>")
+@protected
+def update_event(identifier):
+    access(identifier, ["ORGANIZER"])
+    data = schedule(body(["title", "startsAt", "endsAt", "seedArgb", "published"]))
+    if not isinstance(data["published"], bool):
+        abort(400)
+    event = get(Event, identifier, lock=True)
+    event.title = data["title"]
+    event.starts_at = timestamp(data["startsAt"])
+    event.ends_at = timestamp(data["endsAt"])
+    event.seed_argb = int(color(data["seedArgb"]), 16)
+    event.published = data["published"]
+    return event_dto(event)
 
 
 @api.put("/events/<identifier>/seed")
@@ -623,6 +643,37 @@ def quests(identifier):
     )
     db().add(quest)
     return dict(quest.payload, id=quest.id, current=0, completed=False), 201
+
+
+@api.put("/events/<identifier>/quests/<quest_id>")
+@protected
+def update_quest(identifier, quest_id):
+    access(identifier, ["ORGANIZER"])
+    try:
+        quest_id = str(uuid.UUID(quest_id))
+    except (ValueError, TypeError, AttributeError):
+        abort(400)
+    quest = get(Quest, quest_id, lock=True)
+    if quest.event_id != identifier:
+        abort(404)
+    data = body(["type", "target", "points", "badgeId"])
+    if data["type"] not in ("SESSIONS_CHECKED_IN", "POLLS_ANSWERED"):
+        abort(400)
+    number(data["target"], 1, 100, True)
+    number(data["points"], 0, 1000, True)
+    badge_id = canonical_id(text(data["badgeId"], 100), identifier)
+    badge = db().get(Badge, badge_id)
+    if badge and badge.event_id != identifier:
+        abort(400)
+    badge_name = "Full House" if data["type"] == "SESSIONS_CHECKED_IN" else "Voice"
+    badge_description = f"Complete {data['target']} {data['type'].lower().replace('_', ' ')}"
+    if badge is None:
+        badge = Badge(id=badge_id, event_id=identifier, name=badge_name, description=badge_description)
+        db().add(badge)
+    else:
+        badge.name, badge.description = badge_name, badge_description
+    quest.type, quest.target, quest.points, quest.badge = data["type"], data["target"], data["points"], badge
+    return dict(quest.payload, id=quest.id, current=0, completed=False)
 
 
 def leaderboard(event_id):

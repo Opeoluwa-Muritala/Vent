@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,6 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import app.vent.api.CreateEventRequest
 import app.vent.ui.theme.spacing
+import app.vent.composeapp.generated.resources.Res
+import app.vent.composeapp.generated.resources.events_logo
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.ui.tooling.preview.Preview
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
@@ -52,13 +56,23 @@ internal fun OrganizerAuthPage(
         Box(Modifier.fillMaxSize().safeDrawingPadding().imePadding(), contentAlignment = Alignment.TopCenter) {
             Column(
                 Modifier
-                    .widthIn(max = space.compactBreakpoint)
+                    .widthIn(max = space.narrowMaxWidth)
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(space.xxl),
-                verticalArrangement = Arrangement.spacedBy(space.lg),
+                verticalArrangement = Arrangement.spacedBy(space.xl),
             ) {
-                Text(title, style = MaterialTheme.typography.headlineLarge)
+                Surface(shape = VentHeroShape, color = MaterialTheme.colorScheme.hero, modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(space.huge), verticalArrangement = Arrangement.spacedBy(space.md)) {
+                        Image(painterResource(Res.drawable.events_logo), "Vent logo", Modifier.size(space.heroIcon))
+                        Text(title, style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onHero)
+                        Text(
+                            "Create and manage your event with the same secure email sign-in.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.heroMuted,
+                        )
+                    }
+                }
                 content()
             }
         }

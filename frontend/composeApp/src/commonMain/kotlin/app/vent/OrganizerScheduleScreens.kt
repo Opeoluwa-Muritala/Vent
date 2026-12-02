@@ -56,8 +56,8 @@ internal fun RedesignedOrgScheduleScreen(
         return
     }
 
-    val allSessions = remember(uiState.sessionDetails) {
-        (SummitSession.entries + uiState.sessionDetails.keys).distinct().map { session ->
+    val allSessions = remember(uiState.sessionDetails, uiState.liveEventData) {
+        (if (uiState.liveEventData) uiState.sessionDetails.keys.toList() else SummitSession.entries + uiState.sessionDetails.keys).distinct().map { session ->
             val details = uiState.sessionDetails[session] ?: SessionDetails(session.title, session.time, session.room, session.speaker)
             session to details
         }
@@ -146,7 +146,7 @@ internal fun RedesignedOrgScheduleScreen(
                     modifier = Modifier.padding(spacing.xs),
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                 ) {
-                    for (day in 1..uiState.eventDays.coerceAtLeast(2)) {
+                    for (day in 1..uiState.eventDays.coerceAtLeast(1)) {
                         val isSelected = selectedDay == day
                         Surface(
                             shape = VentSegButtonShape,

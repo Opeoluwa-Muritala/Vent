@@ -6,8 +6,14 @@ import app.vent.data.VentLocalState
 import app.vent.data.VentLocalStore
 import app.vent.data.VentApi
 import app.vent.api.EventAttendeeDto
+import app.vent.api.QuestDto
+import app.vent.api.CreateQuestRequest
+import app.vent.api.UpdateEventRequest
+import app.vent.api.CreateHallRequest
+import app.vent.api.CreateSessionRequest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.days
 
 enum class VentScreen {
     EVENT,
@@ -30,6 +36,33 @@ enum class VentScreen {
     EXPIRED,
 }
 
+private fun sessionTime(
+    eventStartsAt: String,
+    day: Int,
+    time: String,
+    offsetMinutes: Int = 0,
+): String? = runCatching {
+    val match = Regex("(\\d{1,2}):(\\d{2})\\s*(AM|PM)", RegexOption.IGNORE_CASE).matchEntire(time.trim())
+        ?: error("Invalid time")
+    val hour12 = match.groupValues[1].toInt().also { require(it in 1..12) }
+    val minute = match.groupValues[2].toInt().also { require(it in 0..59) }
+    val isPm = match.groupValues[3].equals("PM", ignoreCase = true)
+    var total = (hour12 % 12 + if (isPm) 12 else 0) * 60 + minute + offsetMinutes
+    var dayShift = day - 1
+    while (total < 0) {
+        total += 24 * 60
+        dayShift -= 1
+    }
+    while (total >= 24 * 60) {
+        total -= 24 * 60
+        dayShift += 1
+    }
+    val date = (kotlin.time.Instant.parse(eventStartsAt) + dayShift.days).toString().substringBefore('T')
+    val hour = total / 60
+    val minuteOfDay = total % 60
+    "$dateT${hour.toString().padStart(2, '0')}:${minuteOfDay.toString().padStart(2, '0')}:00Z"
+}.getOrNull()
+
 enum class DemoRole { ATTENDEE, ORGANIZER }
 
 private fun Set<String>.toggled(item: String): Set<String> = if (item in this) this - item else this + item
@@ -48,6 +81,11 @@ data class VentUiState(
     val session: SummitSession = SummitSession.KEYNOTE,
     val seating: Map<SummitSession, SessionSeating> = emptyMap(),
     val eventTitle: String = "TechCon Summit 2025",
+    val eventStartsAt: String = "",
+    val eventEndsAt: String = "",
+    val eventPublished: Boolean = true,
+    val eventQuests: List<QuestDto> = emptyList(),
+    val liveEventData: Boolean = false,
     val eventDays: Int = 2,
     val eventAccent: Int? = null,
     val previewAccent: Int? = null,
@@ -132,6 +170,12 @@ sealed interface VentAction {
     data class RenameEvent(
         val title: String,
     ) : VentAction
+
+    data object ToggleEventPublication : VentAction
+
+    data class CreateEventQuest(val type: String, val target: Int, val points: Int) : VentAction
+
+    data class UpdateEventQuest(val id: String, val type: String, val target: Int, val points: Int) : VentAction
 
     data class SetEventDays(
         val count: Int,
@@ -241,15 +285,181 @@ class VentViewModel(
     private val accountEmail: String = "",
     private val api: VentApi? = null,
     private val eventId: String = "",
-) : MviViewModel<VentUiState, VentAction, VentEffect>(VentUiState()) {
+    private val initialEvent: app.vent.api.EventDto? = null,
+) : MviViewModel<VentUiState, VentAction, VentEffect>(
+    VentUiState(
+        eventTitle = initialEvent?.title ?: if (eventId.isBlank()) "TechCon Summit 2025" else "",
+        eventStartsAt = initialEvent?.startsAt.orEmpty(),
+        eventEndsAt = initialEvent?.endsAt.orEmpty(),
+        eventPublished = initialEvent?.published ?: true,
+        eventAccent = initialEvent?.seedArgb?.toULongOrNull(16)?.toInt(),
+        liveEventData = initialEvent != null || eventId.isNotBlank(),
+        venueRows = if (initialEvent != null || eventId.isNotBlank()) emptyList() else initialVenueRows(),
+    ),
+) {
     internal suspend fun syncPreferences() {
         (localStore as? app.vent.data.SyncingVentLocalStore)?.syncPreferences()
     }
+
+    private fun saveEventSettings(next: VentUiState) {
+        if (api == null || eventId.isBlank() || !beforeEventSettingsValid(next)) {
+            mutableState.update { it.copy(message = "Event details are unavailable or invalid.") }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                api.updateEvent(
+                    eventId,
+                    UpdateEventRequest(
+                        title = next.eventTitle.trim(),
+                        startsAt = next.eventStartsAt,
+                        endsAt = next.eventEndsAt,
+                        seedArgb = (next.eventAccent ?: 0xFF6750A4.toInt()).toUInt().toString(16).uppercase().padStart(8, '0'),
+                        published = next.eventPublished,
+                    ),
+                )
+            }.onSuccess { updated ->
+                mutableState.update {
+                    it.copy(
+                        eventTitle = updated.title,
+                        eventStartsAt = updated.startsAt,
+                        eventEndsAt = updated.endsAt,
+                        eventAccent = updated.seedArgb.toULongOrNull(16)?.toInt(),
+                        eventPublished = updated.published,
+                        previewAccent = null,
+                        message = "Event settings saved.",
+                    )
+                }
+                persist()
+            }.onFailure { failure ->
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                mutableState.update { it.copy(message = "Event settings could not be saved. Check your connection and try again.") }
+            }
+        }
+    }
+
+    private fun saveQuest(type: String, target: Int, points: Int, questId: String?) {
+        if (mutableState.value.role != DemoRole.ORGANIZER || api == null || eventId.isBlank() ||
+            type !in setOf("SESSIONS_CHECKED_IN", "POLLS_ANSWERED") || target !in 1..100 || points !in 0..1000
+        ) {
+            mutableState.update { it.copy(message = "Quest settings are invalid or unavailable.") }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val request = CreateQuestRequest(type, target, points, "$type-$target")
+                if (questId == null) api.createEventQuest(eventId, request) else api.updateEventQuest(eventId, questId, request)
+                api.quests(eventId)
+            }.onSuccess { quests ->
+                mutableState.update { it.copy(eventQuests = quests, message = "Quest saved to this event.") }
+            }.onFailure { failure ->
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                mutableState.update { it.copy(message = "Quest could not be saved. Check your connection and try again.") }
+            }
+        }
+    }
+
+    private fun createRemoteSession(details: SessionDetails) {
+        val service = api ?: return
+        val times = Regex("\\d{1,2}:\\d{2}\\s*(?:AM|PM)", RegexOption.IGNORE_CASE).findAll(details.time).map { it.value }.toList()
+        val start = times.getOrNull(0)?.let { sessionTime(eventStartsAt = mutableState.value.eventStartsAt, day = details.day, time = it) }
+        val end = times.getOrNull(1)?.let { sessionTime(eventStartsAt = mutableState.value.eventStartsAt, day = details.day, time = it) }
+        val checkInOpen = times.getOrNull(0)?.let { sessionTime(mutableState.value.eventStartsAt, details.day, it, -15) }
+        val checkInClose = times.getOrNull(0)?.let { sessionTime(mutableState.value.eventStartsAt, details.day, it, 15) }
+        val startAt = start
+        val endAt = end
+        val opensAt = checkInOpen
+        val closesAt = checkInClose
+        if (startAt == null || endAt == null || opensAt == null || closesAt == null || startAt >= endAt || opensAt >= closesAt) {
+            mutableState.update { it.copy(message = "Enter valid session and check-in times.") }
+            return
+        }
+        viewModelScope.launch {
+            runCatching {
+                val hall = service.createHall(eventId, CreateHallRequest(name = details.room.trim()))
+                val session = service.createSession(
+                    CreateSessionRequest(
+                        eventId = eventId,
+                        hallId = hall.id,
+                        title = details.title.trim(),
+                        startsAt = startAt,
+                        endsAt = endAt,
+                        checkInOpensAt = opensAt,
+                        checkInClosesAt = closesAt,
+                    ),
+                )
+                session to hall.name
+            }.onSuccess { (session, venueName) ->
+                val key = SummitSession(session.id)
+                val sessionDetails = details.copy(
+                    time = "${session.startsAt.substringAfter('T').take(5)} – ${session.endsAt.substringAfter('T').take(5)} UTC",
+                    room = venueName,
+                    phase = SessionPhase.UPCOMING,
+                )
+                mutableState.update {
+                    it.copy(
+                        sessionDetails = it.sessionDetails + (key to sessionDetails),
+                        screen = VentScreen.SCHEDULE,
+                        message = "Session saved to ${it.eventTitle}.",
+                    )
+                }
+                persist()
+            }.onFailure { failure ->
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                mutableState.update { it.copy(message = "Session could not be saved to this event. Check your connection and try again.") }
+            }
+        }
+    }
+
+    private fun beforeEventSettingsValid(state: VentUiState): Boolean =
+        state.eventTitle.isNotBlank() && state.eventStartsAt.isNotBlank() && state.eventEndsAt.isNotBlank()
 
     private val writes = kotlinx.coroutines.channels.Channel<VentLocalState>(kotlinx.coroutines.channels.Channel.UNLIMITED)
     private var expectedWrite: VentLocalState? = null
 
     init {
+        if (api != null && eventId.isNotBlank()) {
+            viewModelScope.launch {
+                runCatching {
+                    val event = api.events().firstOrNull { it.id == eventId } ?: error("This event is no longer available.")
+                    val quests = api.quests(eventId)
+                    event to quests
+                }.onSuccess { (event, quests) ->
+                    val eventDates = event.sessions.map { it.startsAt.substringBefore('T') }.distinct().sorted()
+                    val eventDayCount = (
+                        (kotlin.time.Instant.parse(event.endsAt) - kotlin.time.Instant.parse(event.startsAt)).inWholeDays + 1
+                    ).toInt().coerceIn(1, MAX_EVENT_DAYS)
+                    val sessions = event.sessions.associate { session ->
+                        val day = (eventDates.indexOf(session.startsAt.substringBefore('T')) + 1).coerceAtLeast(1)
+                        val venue = runCatching { api.hall(session.hallId).name }.getOrDefault("Venue unavailable")
+                        SummitSession(session.id) to SessionDetails(
+                            title = session.title,
+                            time = "${session.startsAt.substringAfter('T').take(5)} – ${session.endsAt.substringAfter('T').take(5)} UTC",
+                            room = venue,
+                            speaker = "Speaker to be announced",
+                            day = day,
+                        )
+                    }
+                    mutableState.update {
+                        it.copy(
+                            eventTitle = event.title,
+                            eventStartsAt = event.startsAt,
+                            eventEndsAt = event.endsAt,
+                            eventPublished = event.published,
+                            eventAccent = event.seedArgb.toULongOrNull(16)?.toInt(),
+                            eventDays = eventDayCount,
+                            eventQuests = quests,
+                            sessionDetails = sessions,
+                            liveEventData = true,
+                            message = null,
+                        )
+                    }
+                }.onFailure { failure ->
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    mutableState.update { it.copy(liveEventData = true, message = "Live event data could not be loaded. Retry by reopening this event.") }
+                }
+            }
+        }
         if (startAsOrganizer && api != null && eventId.isNotBlank()) {
             viewModelScope.launch {
                 runCatching { api.eventAttendees(eventId) }
@@ -273,42 +483,52 @@ class VentViewModel(
                 .onSuccess { saved ->
                     val rows = saved.settings.rows
                     val seat =
-                        if (attendeeOnly) {
+                        if (eventId.isNotBlank()) {
+                            ""
+                        } else if (attendeeOnly) {
                             saved.settings.seatAssignments[saved.settings.session]?.get(accountEmail)
                                 ?: saved.confirmedSeat
                         } else {
                             saved.confirmedSeat
                         }
                     val role = if ((startAsOrganizer || saved.organizerMode) && !attendeeOnly) DemoRole.ORGANIZER else DemoRole.ATTENDEE
+                    val remote = mutableState.value
                     mutableState.value =
                         VentUiState(
-                            session = saved.settings.session,
-                            seating = saved.settings.seating,
+                            session = if (eventId.isBlank()) saved.settings.session else remote.sessionDetails.keys.firstOrNull() ?: SummitSession("NO_SESSION"),
+                            seating = if (eventId.isBlank()) saved.settings.seating else emptyMap(),
                             screen = if (role == DemoRole.ORGANIZER) VentScreen.ORGANIZER else VentScreen.SCHEDULE,
                             role = role,
                             confirmedSeat = seat,
                             selectedSeat = seat,
-                            isCheckedIn = saved.checkedIn,
+                            isCheckedIn = if (eventId.isBlank()) saved.checkedIn else false,
                             isLoading = false,
-                            venueRows = rows,
-                            eventTitle = saved.settings.title,
-                            eventDays = saved.settings.eventDays,
-                            eventAccent = saved.settings.eventAccent,
+                            venueRows = if (eventId.isBlank()) rows else emptyList(),
+                            eventTitle = if (eventId.isBlank()) saved.settings.title else remote.eventTitle,
+                            eventStartsAt = if (eventId.isBlank()) "" else remote.eventStartsAt,
+                            eventEndsAt = if (eventId.isBlank()) "" else remote.eventEndsAt,
+                            eventPublished = if (eventId.isBlank()) true else remote.eventPublished,
+                            eventDays = if (eventId.isBlank()) saved.settings.eventDays else remote.eventDays,
+                            eventAccent = if (eventId.isBlank()) saved.settings.eventAccent else remote.eventAccent,
+                            eventQuests = if (eventId.isBlank()) emptyList() else remote.eventQuests,
+                            liveEventData = eventId.isNotBlank(),
                             bookmarks = saved.settings.bookmarks,
                             preferences = saved.settings.preferences,
                             activeGate = saved.settings.gate,
-                            customQuests = saved.settings.customQuests,
-                            sessionDetails = saved.settings.sessionDetails,
-                            sessionRatings = saved.settings.sessionRatings,
-                            reminders = saved.settings.reminders,
-                            checkIns = saved.settings.checkIns,
-                            questDefinitions = saved.settings.questDefinitions,
-                            questResponses = saved.settings.questResponses,
-                            seatAssignments = saved.settings.seatAssignments,
-                            pollPaused = saved.settings.paused,
+                            customQuests = if (eventId.isBlank()) saved.settings.customQuests else emptyList(),
+                            attendees = if (eventId.isBlank()) saved.settings.attendees else emptySet(),
+                            attendeeNames = if (eventId.isBlank()) saved.settings.attendeeNames else emptyMap(),
+                            sessionDetails = if (eventId.isBlank()) saved.settings.sessionDetails else remote.sessionDetails,
+                            sessionRatings = if (eventId.isBlank()) saved.settings.sessionRatings else emptyMap(),
+                            reminders = if (eventId.isBlank()) saved.settings.reminders else emptyMap(),
+                            checkIns = if (eventId.isBlank()) saved.settings.checkIns else emptyMap(),
+                            questDefinitions = if (eventId.isBlank()) saved.settings.questDefinitions else emptyList(),
+                            questResponses = if (eventId.isBlank()) saved.settings.questResponses else emptyMap(),
+                            seatAssignments = if (eventId.isBlank()) saved.settings.seatAssignments else emptyMap(),
+                            pollPaused = if (eventId.isBlank()) saved.settings.paused else false,
                             layoutPublication = saved.settings.publication,
                             seatLayoutMode = saved.settings.layout,
-                            seatSelectionOpen = saved.settings.selectionOpen,
+                            seatSelectionOpen = if (eventId.isBlank()) saved.settings.selectionOpen else false,
                         )
                 }.onFailure {
                     mutableState.update { state ->
@@ -326,37 +546,37 @@ class VentViewModel(
                             saved.confirmedSeat
                         }
                     current.copy(
-                        session = saved.settings.session,
-                        seating = saved.settings.seating,
-                        confirmedSeat = confirmed,
+                        session = if (eventId.isBlank()) saved.settings.session else current.session,
+                        seating = if (eventId.isBlank()) saved.settings.seating else current.seating,
+                        confirmedSeat = if (eventId.isBlank()) confirmed else current.confirmedSeat,
                         selectedSeat =
-                            if (current.session != saved.settings.session ||
+                            if (eventId.isBlank() && (current.session != saved.settings.session ||
                                 current.selectedSeat == current.confirmedSeat
-                            ) {
+                            )) {
                                 confirmed
                             } else {
                                 current.selectedSeat
                             },
-                        isCheckedIn = saved.checkedIn,
-                        eventTitle = saved.settings.title,
-                        eventDays = saved.settings.eventDays,
-                        eventAccent = saved.settings.eventAccent,
+                        isCheckedIn = if (eventId.isBlank()) saved.checkedIn else current.isCheckedIn,
+                        eventTitle = if (eventId.isBlank()) saved.settings.title else current.eventTitle,
+                        eventDays = if (eventId.isBlank()) saved.settings.eventDays else current.eventDays,
+                        eventAccent = if (eventId.isBlank()) saved.settings.eventAccent else current.eventAccent,
                         bookmarks = saved.settings.bookmarks,
                         preferences = saved.settings.preferences,
                         activeGate = saved.settings.gate,
-                        customQuests = saved.settings.customQuests,
-                        sessionDetails = saved.settings.sessionDetails,
-                        sessionRatings = saved.settings.sessionRatings,
-                        reminders = saved.settings.reminders,
-                        checkIns = saved.settings.checkIns,
-                        questDefinitions = saved.settings.questDefinitions,
-                        questResponses = saved.settings.questResponses,
-                        seatAssignments = saved.settings.seatAssignments,
-                        pollPaused = saved.settings.paused,
-                        venueRows = saved.settings.rows,
-                        seatLayoutMode = saved.settings.layout,
-                        layoutPublication = saved.settings.publication,
-                        seatSelectionOpen = saved.settings.selectionOpen,
+                        customQuests = if (eventId.isBlank()) saved.settings.customQuests else emptyList(),
+                        sessionDetails = if (eventId.isBlank()) saved.settings.sessionDetails else current.sessionDetails,
+                        sessionRatings = if (eventId.isBlank()) saved.settings.sessionRatings else current.sessionRatings,
+                        reminders = if (eventId.isBlank()) saved.settings.reminders else current.reminders,
+                        checkIns = if (eventId.isBlank()) saved.settings.checkIns else current.checkIns,
+                        questDefinitions = if (eventId.isBlank()) saved.settings.questDefinitions else current.questDefinitions,
+                        questResponses = if (eventId.isBlank()) saved.settings.questResponses else emptyMap(),
+                        seatAssignments = if (eventId.isBlank()) saved.settings.seatAssignments else emptyMap(),
+                        pollPaused = if (eventId.isBlank()) saved.settings.paused else current.pollPaused,
+                        venueRows = if (eventId.isBlank()) saved.settings.rows else current.venueRows,
+                        seatLayoutMode = if (eventId.isBlank()) saved.settings.layout else current.seatLayoutMode,
+                        layoutPublication = if (eventId.isBlank()) saved.settings.publication else current.layoutPublication,
+                        seatSelectionOpen = if (eventId.isBlank()) saved.settings.selectionOpen else current.seatSelectionOpen,
                     )
                 }
             }
@@ -448,20 +668,24 @@ class VentViewModel(
                 }
             is VentAction.CreateSession ->
                 if (before.role == DemoRole.ORGANIZER && action.details.isValid(before.eventDays)) {
-                    val index =
-                        before.sessionDetails.keys
-                            .mapNotNull { it.name.removePrefix("LOCAL_").toIntOrNull() }
-                            .maxOrNull() ?: 0
-                    if (index < 1000) {
-                        val session = SummitSession("LOCAL_${index + 1}")
-                        mutableState.update {
-                            it.copy(
-                                sessionDetails =
-                                    it.sessionDetails + (session to action.details.copy(phase = SessionPhase.UPCOMING)),
-                                screen = VentScreen.SCHEDULE,
-                            )
+                    if (api != null && eventId.isNotBlank() && before.liveEventData) {
+                        createRemoteSession(action.details)
+                    } else {
+                        val index =
+                            before.sessionDetails.keys
+                                .mapNotNull { it.name.removePrefix("LOCAL_").toIntOrNull() }
+                                .maxOrNull() ?: 0
+                        if (index < 1000) {
+                            val session = SummitSession("LOCAL_${index + 1}")
+                            mutableState.update {
+                                it.copy(
+                                    sessionDetails =
+                                        it.sessionDetails + (session to action.details.copy(phase = SessionPhase.UPCOMING)),
+                                    screen = VentScreen.SCHEDULE,
+                                )
+                            }
+                            persist()
                         }
-                        persist()
                     }
                 }
             VentAction.AutoAssignSeats ->
@@ -574,7 +798,7 @@ class VentViewModel(
             }
             is VentAction.OpenSession -> {
                 val sessions = before.seating + (before.session to before.sessionSeating())
-                val stored = sessions[action.session] ?: SessionSeating()
+                val stored = sessions[action.session] ?: SessionSeating(rows = if (eventId.isBlank()) initialVenueRows() else emptyList())
                 val assignedSeat = if (before.role == DemoRole.ATTENDEE) before.seatAssignments[action.session]?.get(accountEmail) else null
                 val selected = if (assignedSeat == null) stored else stored.copy(seat = assignedSeat)
                 mutableState.update {
@@ -588,7 +812,7 @@ class VentViewModel(
                         seatLayoutMode = selected.layout,
                         seatSelectionOpen = selected.open,
                         layoutPublication = selected.publication,
-                        editingRowLabel = selected.rows.first().label,
+                        editingRowLabel = selected.rows.firstOrNull()?.label.orEmpty(),
                         screen = VentScreen.EVENT,
                         message = null,
                     )
@@ -610,8 +834,7 @@ class VentViewModel(
                 }
             is VentAction.RenameEvent ->
                 if (mutableState.value.role == DemoRole.ORGANIZER && action.title.isNotBlank()) {
-                    mutableState.update { it.copy(eventTitle = action.title.trim()) }
-                    persist()
+                    saveEventSettings(before.copy(eventTitle = action.title.trim()))
                 }
             is VentAction.SetEventDays ->
                 if (before.role == DemoRole.ORGANIZER && action.count in 1..MAX_EVENT_DAYS) {
@@ -624,9 +847,14 @@ class VentViewModel(
                 }
             is VentAction.SetEventAccent ->
                 if (before.role == DemoRole.ORGANIZER) {
-                    mutableState.update { it.copy(eventAccent = action.argb, previewAccent = null) }
-                    persist()
+                    saveEventSettings(before.copy(eventAccent = action.argb, previewAccent = null))
                 }
+            VentAction.ToggleEventPublication ->
+                if (before.role == DemoRole.ORGANIZER) saveEventSettings(before.copy(eventPublished = !before.eventPublished))
+            is VentAction.CreateEventQuest ->
+                saveQuest(action.type, action.target, action.points, null)
+            is VentAction.UpdateEventQuest ->
+                saveQuest(action.type, action.target, action.points, action.id)
             VentAction.TogglePoll ->
                 if (mutableState.value.role == DemoRole.ORGANIZER) {
                     mutableState.update { it.copy(pollPaused = !it.pollPaused) }

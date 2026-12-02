@@ -181,6 +181,7 @@ fun VentApp(
                     accountEmail = authState.email,
                     api = api,
                     eventId = authState.selectedEvent?.id.orEmpty(),
+                    initialEvent = authState.selectedEvent,
                 )
             }
         LaunchedEffect(ventViewModel) {
@@ -352,7 +353,7 @@ fun VentApp(
                     }
                     entry<ProfileRoute> {
                         if (uiState.role == DemoRole.ORGANIZER) {
-                            RedesignedEventSetupScreen(uiState, onAction, onSignOut)
+                            OrganizerOperations(VentScreen.SETUP, uiState, onAction, onSignOut)
                         } else {
                             RedesignedPassScreen(
                                 uiState = uiState,
@@ -378,7 +379,7 @@ fun VentApp(
                     entry<DoorRoute> { RedesignedDoorCheckInScreen(uiState, onAction) }
                     entry<OccupancyRoute> { RedesignedOccupancyScreen(uiState, onAction) }
                     entry<ControlsRoute> { RedesignedLiveControlsScreen(uiState, onAction) }
-                    entry<SetupRoute> { RedesignedEventSetupScreen(uiState, onAction, onSignOut) }
+                    entry<SetupRoute> { OrganizerOperations(VentScreen.SETUP, uiState, onAction, onSignOut) }
                     entry<ProjectorRoute> {
                         if (expanded) {
                             SummitScreen(VentScreen.PROJECTOR, uiState, onAction)
