@@ -42,6 +42,7 @@ kotlin {
 dependencies {
     implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
+    androidTestImplementation(project(":shared-api"))
     androidTestImplementation(libs.compose.ui.test.junit4)
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

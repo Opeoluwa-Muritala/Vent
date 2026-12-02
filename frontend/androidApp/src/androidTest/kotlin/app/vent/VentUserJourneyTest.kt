@@ -3,9 +3,9 @@ package app.vent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodes
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -34,10 +34,10 @@ class VentUserJourneyTest {
         compose.setContent { VentApp(apiOverride = api, localStoreOverride = JourneyStore()) }
 
         compose.onNodeWithText("Your seat is waiting.").assertIsDisplayed()
-        compose.onAllNodes(hasSetTextAction())[0].performTextInput("attendee@example.com")
+        compose.onNode(hasSetTextAction()).performTextInput("attendee@example.com")
         compose.onNodeWithText("Send code").performClick()
         compose.onNodeWithText("Check your email").assertIsDisplayed()
-        compose.onAllNodes(hasSetTextAction())[0].performTextInput("123456")
+        compose.onNode(hasSetTextAction()).performTextInput("123456")
         compose.onNodeWithText("Verify and continue").performClick()
 
         compose.onNodeWithContentDescription("Schedule").assertIsDisplayed()
