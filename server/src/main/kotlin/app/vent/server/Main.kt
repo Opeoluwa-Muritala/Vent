@@ -80,6 +80,12 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
             ->
             call.respond(HttpStatusCode.TooManyRequests, ApiError("rate_limited", "Too many tries. Wait a minute and try again."))
         }
+        exception<SessionLimitReached> { call, _ ->
+            call.respond(
+                HttpStatusCode.Conflict,
+                ApiError("session_limit_reached", "This account already has two active sessions. Sign out on another device, then request a new code."),
+            )
+        }
         exception<Forbidden> {
             call,
             _,
@@ -186,6 +192,12 @@ fun Application.module(config: AppConfig = AppConfig.fromEnvironment()) {
                 }
             }
             authenticate("auth-jwt") {
+                post("/auth/logout") {
+                    val userId = requireNotNull(call.principal<UserPrincipal>()).userId
+                    val request = call.receive<RefreshRequest>()
+                    authService.logout(userId, request.refreshToken)
+                    call.respond(HttpStatusCode.NoContent)
+                }
                 get("/me/preferences") {
                     val userId = requireNotNull(call.principal<UserPrincipal>()).userId
                     val preferences =

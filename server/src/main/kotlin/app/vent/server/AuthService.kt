@@ -85,6 +85,12 @@ class AuthService(
         return TokenPair(access.first, replacement, access.second)
     }
 
+    fun logout(userId: String, refreshToken: String) {
+        if (refreshToken.length in 43..128) {
+            repository.revokeRefreshToken(userId, tokens.hashRefreshToken(refreshToken))
+        }
+    }
+
     private fun issue(userId: String): TokenPair {
         val access = tokens.accessToken(userId)
         val refresh = tokens.refreshToken()

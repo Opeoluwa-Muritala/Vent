@@ -245,7 +245,10 @@ class VentApiClient(
                 contentType(ContentType.Application.Json)
                 setBody(OtpVerifyRequest(email, code))
             }
-        if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.TooManyRequests) {
+        if (response.status == HttpStatusCode.Unauthorized ||
+            response.status == HttpStatusCode.TooManyRequests ||
+            response.status == HttpStatusCode.Conflict
+        ) {
             val reason = runCatching { response.body<ApiError>().code }.getOrDefault("wrong_code")
             throw SignInCodeRejected(reason)
         }
@@ -347,9 +350,14 @@ class VentApiClient(
 
     override suspend fun logout() {
         try {
-            if (session != null) {
+            val currentSession = session
+            if (currentSession != null) {
                 withSession { accessToken ->
-                    client.post("$baseUrl/api/v1/auth/logout") { bearerAuth(accessToken) }
+                    client.post("$baseUrl/api/v1/auth/logout") {
+                        bearerAuth(accessToken)
+                        contentType(ContentType.Application.Json)
+                        setBody(RefreshRequest(session?.refreshToken ?: currentSession.refreshToken))
+                    }
                 }
             }
         } finally {

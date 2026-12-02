@@ -38,11 +38,13 @@ import app.vent.composeapp.generated.resources.events_logo
 import app.vent.ui.theme.*
 import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 
 enum class AuthStep { RESTORING, EMAIL, CODE, EVENT_PICKER, CREATE_EVENT, NO_EVENTS, AUTHENTICATED }
 
@@ -96,23 +98,32 @@ class AuthViewModel(
     init {
         viewModelScope.launch {
             try {
-                if (!api.restoreSession()) {
-                    mutableState.value = AuthUiState(step = AuthStep.EMAIL)
-                    return@launch
+                withTimeout(8_000) {
+                    if (!api.restoreSession()) {
+                        mutableState.value = AuthUiState(step = AuthStep.EMAIL)
+                        return@withTimeout
+                    }
+                    val identity = api.currentUser()
+                    val events = api.events()
+                    mutableState.update {
+                        it.copy(
+                            step = if (events.isEmpty()) AuthStep.NO_EVENTS else AuthStep.EVENT_PICKER,
+                            email = identity.email,
+                            organizerSignup = identity.canCreateEvent,
+                            events = events,
+                            loading = false,
+                            error = null,
+                        )
+                    }
+                    if (events.size == 1) openEvent(events.single())
                 }
-                val identity = api.currentUser()
-                val events = api.events()
-                mutableState.update {
-                    it.copy(
-                        step = if (events.isEmpty()) AuthStep.NO_EVENTS else AuthStep.EVENT_PICKER,
-                        email = identity.email,
-                        organizerSignup = identity.canCreateEvent,
-                        events = events,
+            } catch (_: TimeoutCancellationException) {
+                mutableState.value =
+                    AuthUiState(
+                        step = AuthStep.EMAIL,
                         loading = false,
-                        error = null,
+                        error = "Checking your session took too long. Sign in again.",
                     )
-                }
-                if (events.size == 1) openEvent(events.single())
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -296,6 +307,7 @@ class AuthViewModel(
                             "expired_code" -> "That code expired. Request a new one."
                             "code_locked" -> "Too many attempts. Request a new code."
                             "membership_required" -> "This email is not invited to this summit."
+                            "session_limit_reached" -> "This account already has two active sessions. Sign out on another device, then request a new code."
                             else -> "That code didn't match. Try again or request a new one."
                         }
                     } else {

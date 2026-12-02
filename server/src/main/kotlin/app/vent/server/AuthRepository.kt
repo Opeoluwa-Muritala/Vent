@@ -6,6 +6,10 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.sql.DataSource
 
+private const val MAX_ACTIVE_SESSIONS = 2
+
+class SessionLimitReached : RuntimeException()
+
 data class AuthUser(
     val id: String,
     val name: String,
@@ -212,16 +216,50 @@ class AuthRepository(
     ): String {
         val id = UUID.randomUUID().toString()
         dataSource.connection.use { connection ->
-            connection.prepareStatement("INSERT INTO refresh_tokens(id,user_id,token_hash,expires_at) VALUES (?::uuid,?::uuid,?,?)").use {
-                it.setString(1, id)
-                it.setString(2, userId)
-                it.setString(3, hash)
-                it.setObject(4, expiresAt)
-                it.executeUpdate()
+            connection.autoCommit = false
+            try {
+                lockUser(connection, userId)
+                if (activeSessionCount(connection, userId) >= MAX_ACTIVE_SESSIONS) throw SessionLimitReached()
+                connection.prepareStatement("INSERT INTO refresh_tokens(id,user_id,token_hash,expires_at) VALUES (?::uuid,?::uuid,?,?)").use {
+                    it.setString(1, id)
+                    it.setString(2, userId)
+                    it.setString(3, hash)
+                    it.setObject(4, expiresAt)
+                    it.executeUpdate()
+                }
+                connection.commit()
+            } catch (error: Throwable) {
+                connection.rollback()
+                throw error
+            } finally {
+                connection.autoCommit = true
             }
         }
         return id
     }
+
+    fun revokeRefreshToken(userId: String, hash: String): Boolean =
+        dataSource.connection.use { connection ->
+            connection.autoCommit = false
+            try {
+                lockUser(connection, userId)
+                val revoked =
+                    connection.prepareStatement(
+                        "UPDATE refresh_tokens SET revoked_at=now() WHERE user_id=?::uuid AND token_hash=? AND revoked_at IS NULL",
+                    ).use {
+                        it.setString(1, userId)
+                        it.setString(2, hash)
+                        it.executeUpdate() > 0
+                    }
+                connection.commit()
+                revoked
+            } catch (error: Throwable) {
+                connection.rollback()
+                throw error
+            } finally {
+                connection.autoCommit = true
+            }
+        }
 
     fun rotateRefreshToken(
         oldHash: String,
@@ -240,6 +278,7 @@ class AuthRepository(
                                 if (rows.next()) rows.getString(1) to rows.getString(2) else null
                             }
                         } ?: return@use null
+                lockUser(connection, old.second)
                 val replacementId = UUID.randomUUID().toString()
                 connection
                     .prepareStatement(
@@ -263,6 +302,21 @@ class AuthRepository(
             } finally {
                 connection.autoCommit = true
             }
+        }
+
+    private fun lockUser(connection: java.sql.Connection, userId: String) {
+        connection.prepareStatement("SELECT id FROM users WHERE id=?::uuid FOR UPDATE").use {
+            it.setString(1, userId)
+            it.executeQuery().use { rows -> check(rows.next()) { "Unknown session account" } }
+        }
+    }
+
+    private fun activeSessionCount(connection: java.sql.Connection, userId: String): Int =
+        connection.prepareStatement(
+            "SELECT count(*) FROM refresh_tokens WHERE user_id=?::uuid AND revoked_at IS NULL AND expires_at>now()",
+        ).use {
+            it.setString(1, userId)
+            it.executeQuery().use { rows -> rows.next(); rows.getInt(1) }
         }
 
     private fun countSince(

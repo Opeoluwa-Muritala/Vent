@@ -18,6 +18,11 @@ from .validation import body, email, text
 auth = Blueprint("auth", __name__)
 REFRESH_COOKIE = "vent_refresh"
 REFRESH_COOKIE_PATH = "/api/v1/auth/refresh"
+MAX_ACTIVE_SESSIONS = 2
+
+
+class SessionLimitReached(Exception):
+    pass
 
 
 def digest(value):
@@ -101,6 +106,16 @@ def protected(function):
 
 def tokens(user, previous=None):
     now = datetime.now(timezone.utc)
+    db().scalar(select(User).where(User.id == user.id).with_for_update())
+    active_sessions = select(func.count()).select_from(RefreshToken).where(
+        RefreshToken.user_id == user.id,
+        RefreshToken.revoked_at.is_(None),
+        RefreshToken.expires_at > now,
+    )
+    if previous:
+        active_sessions = active_sessions.where(RefreshToken.id != previous.id)
+    if db().scalar(active_sessions) >= MAX_ACTIVE_SESSIONS:
+        raise SessionLimitReached
     refresh = secrets.token_urlsafe(48)
     row = RefreshToken(
         user_id=user.id, token_hash=hashlib.sha256(refresh.encode()).hexdigest(), expires_at=now + timedelta(days=30)
@@ -250,7 +265,11 @@ def verify_otp():
         user = User(email=address, name=address.split("@")[0])
         db().add(user)
         db().flush()
-    return token_response(tokens(user))
+    try:
+        return token_response(tokens(user))
+    except SessionLimitReached:
+        db().commit()
+        return jsonify(code="session_limit_reached", message="This account already has two active sessions. Sign out on another device, then request a new code."), 409
 
 
 @auth.post("/auth/refresh")
