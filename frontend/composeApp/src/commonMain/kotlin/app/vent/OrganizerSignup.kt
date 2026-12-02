@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
@@ -34,7 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import app.vent.api.CreateEventRequest
-import app.vent.ui.theme.spacing
+import app.vent.ui.theme.*
 import app.vent.composeapp.generated.resources.Res
 import app.vent.composeapp.generated.resources.events_logo
 import org.jetbrains.compose.resources.painterResource

@@ -60,7 +60,7 @@ private fun sessionTime(
     val date = (kotlin.time.Instant.parse(eventStartsAt) + dayShift.days).toString().substringBefore('T')
     val hour = total / 60
     val minuteOfDay = total % 60
-    "$dateT${hour.toString().padStart(2, '0')}:${minuteOfDay.toString().padStart(2, '0')}:00Z"
+    "${date}T${hour.toString().padStart(2, '0')}:${minuteOfDay.toString().padStart(2, '0')}:00Z"
 }.getOrNull()
 
 enum class DemoRole { ATTENDEE, ORGANIZER }
@@ -517,7 +517,6 @@ class VentViewModel(
                             activeGate = saved.settings.gate,
                             customQuests = if (eventId.isBlank()) saved.settings.customQuests else emptyList(),
                             attendees = if (eventId.isBlank()) saved.settings.attendees else emptySet(),
-                            attendeeNames = if (eventId.isBlank()) saved.settings.attendeeNames else emptyMap(),
                             sessionDetails = if (eventId.isBlank()) saved.settings.sessionDetails else remote.sessionDetails,
                             sessionRatings = if (eventId.isBlank()) saved.settings.sessionRatings else emptyMap(),
                             reminders = if (eventId.isBlank()) saved.settings.reminders else emptyMap(),
