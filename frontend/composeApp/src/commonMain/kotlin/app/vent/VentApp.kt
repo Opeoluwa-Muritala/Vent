@@ -19,6 +19,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.window.core.layout.WindowWidthSizeClass
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -122,7 +126,7 @@ data class NavItem(
 
 @Composable
 fun VentApp(allowLocalOrganizer: Boolean = false) {
-    VentTheme(darkTheme = true) {
+    VentTheme {
         val authStore = rememberVentLocalStore()
         val authViewModel = viewModel { AuthViewModel(createVentApi(), authStore, allowLocalOrganizer) }
         val api = authViewModel.api
@@ -148,7 +152,6 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
                                 authViewModel::showEventPicker,
                                 authViewModel::signOut,
                             ),
-                        localDemo = authViewModel::signInLocally,
                     ),
             )
             return@VentTheme
@@ -217,46 +220,48 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
         ) {
             CompositionLocalProvider(LocalEventSwitcher provides if (authState.localAttendee) null else authViewModel::showEventPicker) {
                 ProvideAttendeePass(api, authState.selectedEvent) {
-                    BoxWithConstraints(Modifier.fillMaxSize()) {
-                        val expanded = maxWidth >= MaterialTheme.spacing.detailBreakpoint
-                        if (expanded) {
-                            Row(Modifier.fillMaxSize()) {
-                                if (!inOperations) {
-                                    RedesignedSideNavigation(
-                                        items = items,
-                                        selected = uiState.screen,
-                                        onSelect = { onAction(VentAction.Navigate(it)) },
-                                        isOrganizer = uiState.role == DemoRole.ORGANIZER,
-                                    )
-                                }
-                                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-                                        Box(
-                                            Modifier
-                                                .fillMaxHeight()
-                                                .fillMaxWidth()
-                                                .widthIn(max = MaterialTheme.spacing.contentMax),
-                                        ) {
-                                            VentSurface(uiState, onAction, true, authState.email, authViewModel::signOut)
-                                        }
-                                    }
-                                }
-                            }
-                        } else {
-                            Scaffold(
-                                containerColor = MaterialTheme.colorScheme.background,
-                                bottomBar = {
-                                    if (!inOperations && uiState.screen != VentScreen.SCANNER) {
-                                        RedesignedBottomNavigation(
-                                            items = items,
-                                            selected = uiState.screen,
-                                            onSelect = { onAction(VentAction.Navigate(it)) },
+                    val adaptiveInfo = currentWindowAdaptiveInfo()
+                    val widthClass = adaptiveInfo.windowSizeClass.windowWidthSizeClass
+                    val expanded = widthClass != WindowWidthSizeClass.COMPACT
+                    val navigationType =
+                        when {
+                            inOperations || (uiState.screen == VentScreen.SCANNER && !expanded) -> NavigationSuiteType.None
+                            widthClass == WindowWidthSizeClass.COMPACT -> NavigationSuiteType.ShortNavigationBarCompact
+                            widthClass == WindowWidthSizeClass.MEDIUM -> NavigationSuiteType.WideNavigationRailCollapsed
+                            else -> NavigationSuiteType.WideNavigationRailExpanded
+                        }
+                    NavigationSuiteScaffold(
+                        modifier = Modifier.fillMaxSize(),
+                        layoutType = navigationType,
+                        containerColor = MaterialTheme.colorScheme.background,
+                        contentColor = MaterialTheme.colorScheme.onBackground,
+                        navigationSuiteItems = {
+                            items.forEach { item ->
+                                val selected = uiState.screen == item.screen
+                                item(
+                                    selected = selected,
+                                    onClick = { onAction(VentAction.Navigate(item.screen)) },
+                                    icon = {
+                                        Icon(
+                                            if (selected) item.selectedIcon else item.icon,
+                                            contentDescription = item.label,
                                         )
-                                    }
-                                },
-                            ) { padding ->
-                                Box(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-                                    VentSurface(uiState, onAction, false, authState.email, authViewModel::signOut)
+                                    },
+                                    label = { Text(item.label) },
+                                    alwaysShowLabel = true,
+                                )
+                            }
+                        },
+                    ) {
+                        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                                Box(
+                                    Modifier
+                                        .fillMaxHeight()
+                                        .fillMaxWidth()
+                                        .widthIn(max = MaterialTheme.spacing.contentMax),
+                                ) {
+                                    VentSurface(uiState, onAction, expanded, authState.email, authViewModel::signOut)
                                 }
                             }
                         }

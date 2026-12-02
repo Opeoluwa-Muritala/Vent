@@ -109,6 +109,10 @@ kotlin {
             kotlin.srcDir(generateBackendConfig)
         }
         commonMain.dependencies {
+            implementation(libs.compose.adaptive)
+            implementation(libs.compose.adaptive.layout)
+            implementation(libs.compose.adaptive.navigation)
+            implementation(libs.compose.adaptive.navigation.suite)
             implementation(libs.compose.animation)
             implementation(libs.qrose)
             implementation(project(":shared-domain"))

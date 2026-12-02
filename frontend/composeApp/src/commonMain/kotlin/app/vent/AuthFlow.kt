@@ -1,6 +1,7 @@
 package app.vent
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +34,10 @@ import app.vent.api.CreateEventRequest
 import app.vent.api.EventDto
 import app.vent.data.VentApi
 import app.vent.data.VentLocalStore
+import app.vent.composeapp.generated.resources.Res
+import app.vent.composeapp.generated.resources.events_logo
 import app.vent.ui.theme.*
+import org.jetbrains.compose.resources.painterResource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,7 +71,6 @@ data class AuthFlowActions(
     val email: EmailActions,
     val code: CodeActions,
     val events: EventActions,
-    val localDemo: () -> Unit,
 )
 
 data class AuthUiState(
@@ -343,7 +346,6 @@ fun AuthFlow(
                 state,
                 actions.email.update,
                 actions.code.request,
-                actions.localDemo,
                 actions.email.setIntent,
             )
         AuthStep.CODE -> RedesignedCodeScreen(state, actions.code.update, actions.code.verify, actions.code.back, actions.code.request)
@@ -359,7 +361,7 @@ fun AuthFlow(
  * Features:
  * - Narrow column centered (max 640dp on desktop)
  * - Hero panel with 22dp radius, 32dp padding
- * - Tag "TechCon Summit 2025" with 7dp radius
+ * - Vent brand mark in the hero panel
  * - H1 "Your seat is waiting." (38sp bold)
  * - Subtitle "Agenda, seat directions, polls and rewards."
  * - Field "Work email" with 48dp height input, placeholder "name@company.com"
@@ -371,7 +373,6 @@ private fun RedesignedEmailScreen(
     state: AuthUiState,
     onEmail: (String) -> Unit,
     onSubmit: () -> Unit,
-    onDemo: () -> Unit,
     onIntent: (Boolean) -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
@@ -405,18 +406,11 @@ private fun RedesignedEmailScreen(
                     modifier = Modifier.padding(spacing.huge),
                     verticalArrangement = Arrangement.spacedBy(spacing.sm + spacing.xs),
                 ) {
-                    // Tag badge
-                    Surface(
-                        shape = VentTagShape,
-                        color = colors.live,
-                    ) {
-                        Text(
-                            text = "TechCon Summit 2025",
-                            color = colors.onLive,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = spacing.sm + spacing.xs / 4, vertical = spacing.xs),
-                        )
-                    }
+                    Image(
+                        painter = painterResource(Res.drawable.events_logo),
+                        contentDescription = "Vent logo",
+                        modifier = Modifier.size(spacing.heroIcon),
+                    )
 
                     // Hero H1 (font-size: 38px)
                     Text(
@@ -431,56 +425,6 @@ private fun RedesignedEmailScreen(
                         color = colors.heroMuted,
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                }
-            }
-
-            // Role toggle segment (allows toggling organizer mode cleanly while preserving redesign aesthetics)
-            Surface(
-                shape = VentSegContainerShape,
-                color = colors.surfaceVariant,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    modifier = Modifier.padding(spacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                ) {
-                    val attendeeSelected = !state.organizerSignup
-                    Surface(
-                        shape = VentSegButtonShape,
-                        color = if (attendeeSelected) colors.surface else colors.surfaceVariant,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .height(spacing.actionHeight)
-                                .clickable(enabled = !state.loading) { onIntent(false) },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "Attendee",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (attendeeSelected) colors.onSurface else colors.onSurfaceVariant,
-                            )
-                        }
-                    }
-
-                    val organizerSelected = state.organizerSignup
-                    Surface(
-                        shape = VentSegButtonShape,
-                        color = if (organizerSelected) colors.surface else colors.surfaceVariant,
-                        modifier =
-                            Modifier
-                                .weight(1f)
-                                .height(spacing.actionHeight)
-                                .clickable(enabled = !state.loading) { onIntent(true) },
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = "Organizer",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (organizerSelected) colors.onSurface else colors.onSurfaceVariant,
-                            )
-                        }
-                    }
                 }
             }
 
@@ -559,19 +503,12 @@ private fun RedesignedEmailScreen(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
-
-            // Local demo fast-login helper
-            if (state.email.isNotBlank()) {
-                TextButton(
-                    onClick = onDemo,
-                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                ) {
-                    Text(
-                        text = "Use on-device attendee sign in",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.primary,
-                    )
-                }
+            TextButton(
+                onClick = { onIntent(!state.organizerSignup) },
+                enabled = !state.loading,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Text(if (state.organizerSignup) "Attendee sign in" else "Organizer? Sign up")
             }
         }
     }
