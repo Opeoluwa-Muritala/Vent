@@ -125,10 +125,9 @@ data class NavItem(
 )
 
 @Composable
-fun VentApp(allowLocalOrganizer: Boolean = false) {
+fun VentApp() {
     VentTheme {
-        val authStore = rememberVentLocalStore()
-        val authViewModel = viewModel { AuthViewModel(createVentApi(), authStore, allowLocalOrganizer) }
+        val authViewModel = viewModel { AuthViewModel(createVentApi()) }
         val api = authViewModel.api
         val authState by authViewModel.state.collectAsState()
         if (authState.step != AuthStep.AUTHENTICATED) {
@@ -156,7 +155,7 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
             )
             return@VentTheme
         }
-        val account = if (authState.localAttendee) "" else authState.email.trim().lowercase()
+        val account = authState.email.trim().lowercase()
         val eventScope = authState.selectedEvent?.id.orEmpty()
         val accountStore = rememberVentLocalStore(if (account.isEmpty()) "" else "$account:$eventScope")
         val syncStore =
@@ -165,7 +164,7 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
             }
         val viewModelKey =
             "vent:${authState.signInGeneration}:${authState.selectedEvent?.id}:" +
-                "${authState.organizer}:${authState.email}:${authState.localAttendee}"
+                "${authState.organizer}:${authState.email}"
         val ventViewModel =
             viewModel(
                 key = viewModelKey,
@@ -175,6 +174,8 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
                     attendeeOnly = !authState.organizer,
                     startAsOrganizer = authState.organizer,
                     accountEmail = authState.email,
+                    api = api,
+                    eventId = authState.selectedEvent?.id.orEmpty(),
                 )
             }
         LaunchedEffect(ventViewModel) {
@@ -218,7 +219,7 @@ fun VentApp(allowLocalOrganizer: Boolean = false) {
                         .Color(it)
                 },
         ) {
-            CompositionLocalProvider(LocalEventSwitcher provides if (authState.localAttendee) null else authViewModel::showEventPicker) {
+            CompositionLocalProvider(LocalEventSwitcher provides authViewModel::showEventPicker) {
                 ProvideAttendeePass(api, authState.selectedEvent) {
                     val adaptiveInfo = currentWindowAdaptiveInfo()
                     val widthClass = adaptiveInfo.windowSizeClass.windowWidthSizeClass

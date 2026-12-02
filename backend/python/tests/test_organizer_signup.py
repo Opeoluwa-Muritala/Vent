@@ -60,7 +60,48 @@ def test_attendee_can_sign_in_only_after_organizer_adds_membership(client, app):
         "/api/v1/auth/otp/verify",
         json={"email": "guest@example.com", "code": app.extensions["messages"]["guest@example.com"]},
     ).json
-    assert client.get("/api/v1/events", headers=headers(pair)).json[0]["role"] == "ATTENDEE"
+    guest = headers(pair)
+    assert client.get("/api/v1/events", headers=guest).json[0]["role"] == "ATTENDEE"
+    assert client.post("/api/v1/events", headers=guest, json=event_body()).status_code == 403
+
+
+def test_verified_organizer_signup_can_create_an_event(client, app):
+    owner = headers(login(client, app, "owner@example.com"))
+    event_id = client.post("/api/v1/events", headers=owner, json=event_body()).json["id"]
+    imported = client.post(
+        f"/api/v1/events/{event_id}/attendees/import",
+        headers=owner,
+        json={"attendees": [{"name": "Member", "email": "member@example.com"}]},
+    )
+    assert imported.status_code == 201
+    attendee_request = client.post(
+        "/api/v1/auth/otp/request",
+        json={"email": "member@example.com", "intent": "ATTENDEE"},
+    )
+    assert attendee_request.status_code == 202
+    attendee_verify = client.post(
+        "/api/v1/auth/otp/verify",
+        json={"email": "member@example.com", "code": app.extensions["messages"]["member@example.com"]},
+    )
+    assert attendee_verify.status_code == 200
+    attendee = headers(attendee_verify.json)
+    assert client.get("/api/v1/events", headers=attendee).json[0]["role"] == "ATTENDEE"
+    assert client.post("/api/v1/events", headers=attendee, json=event_body()).status_code == 403
+
+    signup_email = "new-organizer@example.com"
+    response = client.post(
+        "/api/v1/auth/otp/request",
+        json={"email": signup_email, "intent": "ORGANIZER"},
+    )
+    assert response.status_code == 202
+    pair = client.post(
+        "/api/v1/auth/otp/verify",
+        json={"email": signup_email, "code": app.extensions["messages"][signup_email]},
+    )
+    assert pair.status_code == 200
+    organizer = headers(pair.json)
+    assert client.get("/api/v1/me", headers=organizer).json["canCreateEvent"] is True
+    assert client.post("/api/v1/events", headers=organizer, json=event_body()).status_code == 201
 
 
 def test_roles_are_scoped_to_each_event_and_revocation_is_immediate(client, app):

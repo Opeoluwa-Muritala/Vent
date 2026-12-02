@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 import jwt
-from flask import Blueprint, abort, current_app, g, request
+from flask import Blueprint, abort, current_app, g, jsonify, make_response, request
 from sqlalchemy import func, select, update
 from sqlalchemy import text as sql_text
 
@@ -16,6 +16,8 @@ from .db import AuditLog, Membership, OtpCode, RefreshToken, User, db, instant
 from .validation import body, email, text
 
 auth = Blueprint("auth", __name__)
+REFRESH_COOKIE = "vent_refresh"
+REFRESH_COOKIE_PATH = "/api/v1/auth/refresh"
 
 
 def digest(value):
@@ -109,6 +111,38 @@ def tokens(user, previous=None):
         previous.revoked_at, previous.replaced_by = now, row.id
     return dict(
         accessToken=signed({"sub": user.id, "sid": row.id}, "access", 900), refreshToken=refresh, expiresInSeconds=900
+    )
+
+
+def token_response(values):
+    origin = request.headers.get("Origin")
+    if not origin or origin not in current_app.config["ALLOWED_ORIGINS"]:
+        return values
+    response = jsonify(dict(values, refreshToken=""))
+    response.set_cookie(
+        REFRESH_COOKIE,
+        values["refreshToken"],
+        max_age=30 * 24 * 60 * 60,
+        path=REFRESH_COOKIE_PATH,
+        secure=True,
+        httponly=True,
+        samesite="None",
+    )
+    return response
+
+
+def can_create_events(user):
+    return bool(
+        db().scalar(
+            select(AuditLog.id)
+            .join(OtpCode, AuditLog.resource_id == OtpCode.id)
+            .where(
+                AuditLog.action == "ORGANIZER_SIGNUP_OTP",
+                OtpCode.consumed_at.is_not(None),
+                func.lower(OtpCode.email) == func.lower(user.email),
+            )
+            .limit(1)
+        )
     )
 
 
@@ -216,12 +250,16 @@ def verify_otp():
         user = User(email=address, name=address.split("@")[0])
         db().add(user)
         db().flush()
-    return tokens(user)
+    return token_response(tokens(user))
 
 
 @auth.post("/auth/refresh")
 def refresh():
-    raw = text(body(["refreshToken"])["refreshToken"], 128, 43)
+    origin = request.headers.get("Origin")
+    raw = request.cookies.get(REFRESH_COOKIE) if origin in current_app.config["ALLOWED_ORIGINS"] else None
+    if raw is None:
+        raw = body(["refreshToken"])["refreshToken"]
+    raw = text(raw, 128, 43)
     row = db().scalar(
         select(RefreshToken)
         .where(RefreshToken.token_hash == hashlib.sha256(raw.encode()).hexdigest(), RefreshToken.revoked_at.is_(None))
@@ -232,7 +270,7 @@ def refresh():
     user = db().get(User, row.user_id)
     if not user:
         abort(401)
-    return tokens(user, previous=row)
+    return token_response(tokens(user, previous=row))
 
 
 @auth.post("/auth/logout")
@@ -240,7 +278,10 @@ def refresh():
 def logout():
     if g.refresh_reference:
         g.refresh_reference.revoked_at = datetime.now(timezone.utc)
-    return "", 204
+    response = make_response("", 204)
+    if request.headers.get("Origin") in current_app.config["ALLOWED_ORIGINS"]:
+        response.delete_cookie(REFRESH_COOKIE, path=REFRESH_COOKIE_PATH, secure=True, httponly=True, samesite="None")
+    return response
 
 
 @auth.get("/me")
@@ -249,7 +290,7 @@ def me():
     roles = db().scalars(select(Membership).where(Membership.user_id == g.user.id)).all()
     values = {r.role for r in roles}
     role = next(iter(values)) if len(values) == 1 else "MULTIPLE" if values else "UNASSIGNED"
-    return {"id": g.user.id, "role": role}
+    return {"id": g.user.id, "email": g.user.email, "role": role, "canCreateEvent": can_create_events(g.user)}
 
 
 @auth.route("/me/preferences", methods=["GET", "PUT"])

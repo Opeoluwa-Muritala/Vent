@@ -32,7 +32,7 @@ fun VentTheme(
     CompositionLocalProvider(LocalVentSpacing provides VentSpacing()) {
         MaterialTheme(
             colorScheme = palette,
-            typography = VentTypography,
+            typography = ventTypography(),
             shapes = VentShapes,
             content = content,
         )

@@ -4,12 +4,15 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import app.vent.data.initializeVentSessionStorage
+import app.vent.data.initializeVentSessionStorage
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        val debugBuild = applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0
-        setContent { VentApp(allowLocalOrganizer = debugBuild) }
+        initializeVentSessionStorage(applicationContext)
+        initializeVentSessionStorage(applicationContext)
+        setContent { VentApp() }
     }
 }

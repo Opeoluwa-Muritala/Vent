@@ -53,6 +53,13 @@ import kotlinx.serialization.Serializable
     val expiresInSeconds: Long,
 )
 
+@Serializable data class UserIdentityDto(
+    val id: String,
+    val email: String,
+    val role: String,
+    val canCreateEvent: Boolean = false,
+)
+
 @Serializable data class UserDto(
     val id: String,
     val name: String,
@@ -94,6 +101,12 @@ data class EventMembershipDto(
     val eventId: String,
     val role: String,
 )
+
+@Serializable data class EventAttendeeDto(val id: String, val name: String, val email: String)
+
+@Serializable data class ImportEventAttendeesRequest(val attendees: List<ImportEventAttendee>)
+
+@Serializable data class ImportEventAttendee(val name: String, val email: String)
 
 @Serializable data class UpdateSeedRequest(
     val seedArgb: String,

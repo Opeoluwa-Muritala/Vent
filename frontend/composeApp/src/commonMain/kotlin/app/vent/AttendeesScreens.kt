@@ -39,6 +39,8 @@ internal fun RedesignedAttendeesScreen(
     var newEmail by remember { mutableStateOf("") }
     var newGroup by remember { mutableStateOf("") }
     var needsAccessible by remember { mutableStateOf(false) }
+    var csvContents by rememberSaveable { mutableStateOf("") }
+    val csvPicker = rememberAttendeeFilePicker { csvContents = it.orEmpty() }
 
     Box(
         modifier =
@@ -68,6 +70,7 @@ internal fun RedesignedAttendeesScreen(
             )
 
             Text("Attendees", style = MaterialTheme.typography.headlineLarge)
+            uiState.message?.let { Text(it, color = if (it.contains("could not", ignoreCase = true)) colors.error else colors.primary) }
 
             when (subState) {
                 "list" -> {
@@ -107,22 +110,15 @@ internal fun RedesignedAttendeesScreen(
                         }
                     }
 
-                    val attendeeList =
-                        if (uiState.attendees.isNotEmpty()) {
-                            uiState.attendees
-                        } else {
-                            listOf(
-                                "Attendee Name" to "Seat C4 · not checked in",
-                            )
-                        }
-                    attendeeList.forEach { attendee ->
-                        val (name, detail) =
-                            if (attendee is Pair<*, *>) {
-                                attendee.first.toString() to attendee.second.toString()
-                            } else {
-                                attendee.toString() to
-                                    "Seat C4 · not checked in"
-                            }
+                    val attendeeList = uiState.attendees.sorted().filter { email ->
+                        email.contains(searchQuery, ignoreCase = true) ||
+                            uiState.attendeeNames[email].orEmpty().contains(searchQuery, ignoreCase = true)
+                    }
+                    if (attendeeList.isEmpty()) {
+                        Text(if (searchQuery.isBlank()) "No attendees have been added to this event yet." else "No attendees match your search.", color = colors.onSurfaceVariant)
+                    }
+                    attendeeList.forEach { email ->
+                        val name = uiState.attendeeNames[email].orEmpty().ifBlank { email.substringBefore('@') }
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = spacing.md),
                             verticalAlignment = Alignment.CenterVertically,
@@ -143,7 +139,7 @@ internal fun RedesignedAttendeesScreen(
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
                                 Text(name, style = MaterialTheme.typography.titleMedium)
-                                Text(detail, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                                Text(email, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                             }
                         }
                         HorizontalDivider(color = colors.outline, thickness = spacing.xs / 4)
@@ -228,8 +224,11 @@ internal fun RedesignedAttendeesScreen(
                                 }, colors = CheckboxDefaults.colors(checkedColor = colors.primary))
                             }
                             Button(onClick = {
+                                if (newName.isNotBlank() && newEmail.isNotBlank()) {
+                                    dispatch(VentAction.AddAttendees("$newName <$newEmail>"))
+                                }
                                 subState = "list"
-                            }, modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape) {
+                            }, enabled = newName.isNotBlank() && attendeeEmails(newEmail).isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape) {
                                 Text("Add attendee", style = MaterialTheme.typography.labelLarge)
                             }
                             OutlinedButton(onClick = {
@@ -245,6 +244,15 @@ internal fun RedesignedAttendeesScreen(
                     Surface(shape = VentCardShape, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
                         Column(modifier = Modifier.padding(spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
                             Text("Match CSV columns", style = MaterialTheme.typography.titleLarge)
+                            csvPicker?.let { picker -> OutlinedButton(onClick = picker) { Text("Choose CSV file") } }
+                            OutlinedTextField(
+                                value = csvContents,
+                                onValueChange = { csvContents = it.take(1_048_576) },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Paste CSV rows") },
+                                placeholder = { Text("Name,Email\\nAvery Smith,avery@example.com") },
+                                minLines = 4,
+                            )
                             Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
                                 Text("Name column", style = MaterialTheme.typography.titleSmall)
                                 BasicTextField(
@@ -307,7 +315,7 @@ internal fun RedesignedAttendeesScreen(
                             }
                             Button(onClick = {
                                 subState = "review"
-                            }, modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape) {
+                            }, enabled = attendeeImportItems(csvContents).isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape) {
                                 Text("Review import", style = MaterialTheme.typography.labelLarge)
                             }
                         }
@@ -319,7 +327,7 @@ internal fun RedesignedAttendeesScreen(
                         Column(modifier = Modifier.padding(spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing.md)) {
                             Text("Review import", style = MaterialTheme.typography.titleLarge)
                             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
-                                OrgStatBox("12", "Ready", Modifier.weight(1f))
+                                OrgStatBox(attendeeImportItems(csvContents).size.toString(), "Ready", Modifier.weight(1f))
                                 OrgStatBox("0", "Errors", Modifier.weight(1f))
                                 OrgStatBox("0", "Duplicates", Modifier.weight(1f))
                             }
@@ -329,8 +337,9 @@ internal fun RedesignedAttendeesScreen(
                                 color = colors.onSurfaceVariant,
                             )
                             Button(onClick = {
+                                dispatch(VentAction.AddAttendees(csvContents))
                                 subState = "list"
-                            }, modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape) {
+                            }, enabled = attendeeImportItems(csvContents).isNotEmpty(), modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape) {
                                 Text("Import ready rows", style = MaterialTheme.typography.labelLarge)
                             }
                             OutlinedButton(onClick = {

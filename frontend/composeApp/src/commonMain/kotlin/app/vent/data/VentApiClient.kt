@@ -31,6 +31,13 @@ interface VentApi {
     suspend fun eventMembership(eventId: String): EventMembershipDto? =
         events().firstOrNull { it.id == eventId }?.role?.let { EventMembershipDto(eventId, it) }
 
+    suspend fun eventAttendees(eventId: String): List<EventAttendeeDto> = error("Attendee listing is unavailable")
+
+    suspend fun importEventAttendees(
+        eventId: String,
+        attendees: List<ImportEventAttendee>,
+    ): List<EventAttendeeDto> = error("Attendee import is unavailable")
+
     suspend fun eventImages(eventId: String): EventImagesDto = EventImagesDto()
 
     suspend fun uploadEventImage(
@@ -59,6 +66,12 @@ interface VentApi {
         code: String,
     ): AuthResponse
 
+    suspend fun restoreSession(): Boolean = false
+
+    suspend fun currentUser(): UserIdentityDto = error("User identity is unavailable")
+
+    suspend fun logout() = clearSession()
+
     suspend fun events(): List<EventDto>
 
     suspend fun hall(id: String): HallDto
@@ -82,6 +95,7 @@ interface VentApi {
 
 class VentApiClient(
     private val baseUrl: String,
+    private val refreshTokenStore: RefreshTokenStore? = null,
     private val client: HttpClient =
         HttpClient {
             install(ContentNegotiation) {
@@ -111,6 +125,28 @@ class VentApiClient(
             }
         if (response.status in setOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden)) return null
         check(response.status.isSuccess()) { "Could not verify event access" }
+        return response.body()
+    }
+
+    override suspend fun eventAttendees(eventId: String): List<EventAttendeeDto> {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        return authorizedGet("/api/v1/events/$eventId/attendees")
+    }
+
+    override suspend fun importEventAttendees(
+        eventId: String,
+        attendees: List<ImportEventAttendee>,
+    ): List<EventAttendeeDto> {
+        require(eventId.matches(Regex("[0-9a-fA-F-]{36}")))
+        require(attendees.size in 1..500)
+        val response = withSession { accessToken ->
+            client.post("$baseUrl/api/v1/events/$eventId/attendees/import") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(ImportEventAttendeesRequest(attendees))
+            }
+        }
+        check(response.status.isSuccess()) { "Attendee import failed" }
         return response.body()
     }
 
@@ -187,7 +223,7 @@ class VentApiClient(
         check(response.status.isSuccess()) { "Preference upload failed" }
     }
 
-    override suspend fun isOrganizer(): Boolean = authorizedGet<Map<String, String>>("/api/v1/me")["role"] == "ORGANIZER"
+    override suspend fun isOrganizer(): Boolean = currentUser().role == "ORGANIZER"
 
     private var session: AuthResponse? = null
     private var sessionGeneration = 0
@@ -217,8 +253,29 @@ class VentApiClient(
         return response.body<AuthResponse>().also {
             sessionGeneration++
             session = it
+            if (it.refreshToken.isNotBlank()) refreshTokenStore?.write(it.refreshToken)
         }
     }
+
+    override suspend fun restoreSession(): Boolean {
+        if (session != null) return true
+        val refreshToken = refreshTokenStore?.read()?.takeIf { it.length in 43..128 }
+        if (refreshToken == null && refreshTokenStore?.cookieManaged != true) return false
+        val response = client.post("$baseUrl/api/v1/auth/refresh") {
+            contentType(ContentType.Application.Json)
+            setBody(RefreshRequest(refreshToken.orEmpty()))
+        }
+        if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
+            refreshTokenStore?.clear()
+            return false
+        }
+        check(response.status.isSuccess()) { "Session restoration failed" }
+        session = response.body<AuthResponse>().also { if (it.refreshToken.isNotBlank()) refreshTokenStore?.write(it.refreshToken) }
+        sessionGeneration++
+        return true
+    }
+
+    override suspend fun currentUser(): UserIdentityDto = authorizedGet("/api/v1/me")
 
     override suspend fun events(): List<EventDto> = authorizedGet("/api/v1/events")
 
@@ -274,6 +331,7 @@ class VentApiClient(
                 val replacement = refresh.body<AuthResponse>()
                 if (session !== previous) return@withLock null
                 session = replacement
+                if (replacement.refreshToken.isNotBlank()) refreshTokenStore?.write(replacement.refreshToken)
                 replacement
             }
         return if (renewed == null || sessionGeneration != generation) response else request(renewed.accessToken)
@@ -284,5 +342,18 @@ class VentApiClient(
     override fun clearSession() {
         sessionGeneration++
         session = null
+        refreshTokenStore?.clear()
+    }
+
+    override suspend fun logout() {
+        try {
+            if (session != null) {
+                withSession { accessToken ->
+                    client.post("$baseUrl/api/v1/auth/logout") { bearerAuth(accessToken) }
+                }
+            }
+        } finally {
+            clearSession()
+        }
     }
 }

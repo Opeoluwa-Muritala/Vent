@@ -18,7 +18,7 @@ data class SummitSettings(
     val session: SummitSession = SummitSession.KEYNOTE,
     val seating: Map<SummitSession, SessionSeating> = emptyMap(),
     val customQuests: List<String> = emptyList(),
-    val attendees: Set<String> = setOf("attendee@vent.demo"),
+    val attendees: Set<String> = emptySet(),
     val sessionDetails: Map<SummitSession, SessionDetails> = emptyMap(),
     val questDefinitions: List<QuestDefinition> = emptyList(),
     val questResponses: Map<String, Map<String, String>> = emptyMap(),
@@ -30,14 +30,6 @@ data class SummitSettings(
     val reminders: Map<SummitSession, Long> = emptyMap(),
     val checkIns: Map<SummitSession, Set<String>> = emptyMap(),
 ) {
-    // Older snapshots may have saved the original seeded address explicitly.
-    val registeredAttendees: Set<String>
-        get() =
-            if ("attendee@example.com" in attendees) {
-                attendees - "attendee@example.com" + "attendee@vent.demo"
-            } else {
-                attendees
-            }
 }
 
 @Serializable

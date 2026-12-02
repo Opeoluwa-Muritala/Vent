@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 from flask import Blueprint, abort, g, request
 from sqlalchemy import func, select
 
-from .auth import decode, protected, signed
+from .auth import can_create_events, decode, protected, signed
 from .checkin_codes import issue as issue_checkin_code
 from .checkin_codes import verify as verify_checkin_code
 from .db import (
@@ -103,6 +103,8 @@ def event_detail(identifier):
 @api.post("/events")
 @protected
 def create_event():
+    if not can_create_events(g.user):
+        abort(403, description="Complete organizer signup before creating an event")
     data = schedule(body(["title", "startsAt", "endsAt", "seedArgb"], ["coverImageUrl", "requestId"]))
     request_id = data.pop("requestId", None)
     try:
@@ -199,7 +201,9 @@ def import_attendees(identifier):
 @protected
 def attendees(identifier):
     access(identifier, ["ORGANIZER", "STAFF"])
-    users = db().scalars(select(User).join(Membership).where(Membership.event_id == identifier)).all()
+    users = db().scalars(
+        select(User).join(Membership).where(Membership.event_id == identifier, Membership.role == "ATTENDEE")
+    ).all()
     return [{"id": u.id, "name": u.name, "email": u.email} for u in users]
 
 

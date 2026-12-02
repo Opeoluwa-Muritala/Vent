@@ -85,7 +85,13 @@ def ktor_token(app):
 def test_existing_ktor_identity_reads_the_same_events_hall_sessions_and_polls(client, app):
     existing_rows(app)
     headers = {"Authorization": "Bearer " + ktor_token(app)}
-    assert client.get("/api/v1/me", headers=headers).json == {"id": USER, "role": "ORGANIZER"}
+    identity = client.get("/api/v1/me", headers=headers).json
+    assert identity == {
+        "id": USER,
+        "email": "organizer@example.com",
+        "role": "ORGANIZER",
+        "canCreateEvent": False,
+    }
     event = client.get("/api/v1/events", headers=headers).json[0]
     assert event["id"] == EVENT and event["title"] == "Existing Summit"
     assert event["sessions"][0]["id"] == SESSION
@@ -114,7 +120,9 @@ def test_existing_ktor_otp_logs_in_without_replacing_user_or_role(client, app):
     response = client.post("/api/v1/auth/otp/verify", json={"email": "organizer@example.com", "code": code})
     assert response.status_code == 200, response.json
     headers = {"Authorization": "Bearer " + response.json["accessToken"]}
-    assert client.get("/api/v1/me", headers=headers).json == {"id": USER, "role": "ORGANIZER"}
+    identity = client.get("/api/v1/me", headers=headers).json
+    assert identity["id"] == USER and identity["email"] == "organizer@example.com"
+    assert identity["role"] == "ORGANIZER" and identity["canCreateEvent"] is False
     with DatabaseSession(app.extensions["engine"]) as database:
         assert database.scalar(select(func.count()).select_from(User)) == 1
         assert database.get(User, USER).name == "Existing Organizer"

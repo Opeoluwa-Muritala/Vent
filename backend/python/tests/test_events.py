@@ -40,6 +40,9 @@ def test_full_attendee_journey_and_isolation(client, app, organizer):
         json={"attendees": [{"name": "Guest", "email": "guest@example.com"}]},
     )
     assert imported.status_code == 201, imported.json
+    listed = client.get(f"/api/v1/events/{eid}/attendees", headers=organizer)
+    assert listed.status_code == 200, listed.json
+    assert listed.json == [{"id": imported.json[0]["id"], "name": "Guest", "email": "guest@example.com"}]
     attendee_id = imported.json[0]["id"]
     pair = login(client, app, "guest@example.com")
     guest = {"Authorization": "Bearer " + pair["accessToken"]}

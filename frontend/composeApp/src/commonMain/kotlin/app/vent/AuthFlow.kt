@@ -33,7 +33,6 @@ import androidx.lifecycle.viewModelScope
 import app.vent.api.CreateEventRequest
 import app.vent.api.EventDto
 import app.vent.data.VentApi
-import app.vent.data.VentLocalStore
 import app.vent.composeapp.generated.resources.Res
 import app.vent.composeapp.generated.resources.events_logo
 import app.vent.ui.theme.*
@@ -45,7 +44,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-enum class AuthStep { EMAIL, CODE, EVENT_PICKER, CREATE_EVENT, NO_EVENTS, AUTHENTICATED }
+enum class AuthStep { RESTORING, EMAIL, CODE, EVENT_PICKER, CREATE_EVENT, NO_EVENTS, AUTHENTICATED }
 
 data class EmailActions(
     val update: (String) -> Unit,
@@ -74,7 +73,7 @@ data class AuthFlowActions(
 )
 
 data class AuthUiState(
-    val step: AuthStep = AuthStep.EMAIL,
+    val step: AuthStep = AuthStep.RESTORING,
     val email: String = "",
     val code: String = "",
     val events: List<EventDto> = emptyList(),
@@ -83,7 +82,6 @@ data class AuthUiState(
     val organizerSignup: Boolean = false,
     val loading: Boolean = false,
     val error: String? = null,
-    val localAttendee: Boolean = false,
     val resendSeconds: Int = 0,
     val signInGeneration: Int = 0,
 )
@@ -91,16 +89,42 @@ data class AuthUiState(
 @Suppress("TooManyFunctions") // Each public function is one explicit authentication state transition.
 class AuthViewModel(
     val api: VentApi,
-    localStore: VentLocalStore? = null,
-    private val allowLocalOrganizer: Boolean = false,
-    private val defaultRegisteredAttendees: Set<String> = setOf("attendee@vent.demo"),
 ) : ViewModel() {
-    companion object {
-        const val LOCAL_ORGANIZER_EMAIL = "organizer@vent.demo"
-    }
-
     private val mutableState = MutableStateFlow(AuthUiState())
     val state: StateFlow<AuthUiState> = mutableState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            try {
+                if (!api.restoreSession()) {
+                    mutableState.value = AuthUiState(step = AuthStep.EMAIL)
+                    return@launch
+                }
+                val identity = api.currentUser()
+                val events = api.events()
+                mutableState.update {
+                    it.copy(
+                        step = if (events.isEmpty()) AuthStep.NO_EVENTS else AuthStep.EVENT_PICKER,
+                        email = identity.email,
+                        organizerSignup = identity.canCreateEvent,
+                        events = events,
+                        loading = false,
+                        error = null,
+                    )
+                }
+                if (events.size == 1) openEvent(events.single())
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableState.value =
+                    AuthUiState(
+                        step = AuthStep.EMAIL,
+                        loading = false,
+                        error = "Couldn't restore your session. Check your connection and sign in again.",
+                    )
+            }
+        }
+    }
 
     fun updateEmail(email: String) {
         mutableState.update { it.copy(email = email.trim(), error = null) }
@@ -144,10 +168,6 @@ class AuthViewModel(
             mutableState.update { it.copy(error = "Enter the 6-digit code.") }
             return
         }
-        if (currentState.localAttendee) {
-            signInLocally(email, code)
-            return
-        }
         launchRequest {
             api.verifyOtp(email, code)
             val events = api.events()
@@ -178,48 +198,10 @@ class AuthViewModel(
         }
     }
 
-    private fun signInLocally(
-        email: String,
-        code: String,
-    ) {
-        if (code == "123456" || code == "000000") {
-            mutableState.update {
-                it.copy(
-                    step = AuthStep.AUTHENTICATED,
-                    organizer = email == LOCAL_ORGANIZER_EMAIL,
-                    loading = false,
-                    error = null,
-                    signInGeneration = it.signInGeneration + 1,
-                )
-            }
-        } else {
-            mutableState.update {
-                it.copy(loading = false, error = "That code didn't work. It may be wrong or expired.")
-            }
-        }
-    }
-
     fun verify() = verifyCode()
 
     fun changeEmail() {
         mutableState.update { it.copy(step = AuthStep.EMAIL, code = "", loading = false, error = null, resendSeconds = 0) }
-    }
-
-    fun signInLocally() = useLocalAttendee()
-
-    fun useLocalAttendee(registered: Set<String> = defaultRegisteredAttendees) {
-        val email = state.value.email
-        if (email.isBlank()) {
-            mutableState.update { it.copy(error = "Please enter your work email.") }
-            return
-        }
-        mutableState.update {
-            if (email in registered || (allowLocalOrganizer && email == LOCAL_ORGANIZER_EMAIL)) {
-                AuthUiState(step = AuthStep.CODE, email = email, localAttendee = true, signInGeneration = state.value.signInGeneration)
-            } else {
-                state.value.copy(loading = false, error = "This email is not registered on this device.")
-            }
-        }
     }
 
     fun chooseEvent(event: EventDto) {
@@ -272,7 +254,6 @@ class AuthViewModel(
     }
 
     fun showEventPicker() {
-        if (state.value.localAttendee) return
         launchRequest {
             val events = api.events()
             mutableState.update {
@@ -290,14 +271,17 @@ class AuthViewModel(
 
     suspend fun refreshSelectedMembership() {
         val selected = state.value.selectedEvent ?: return
-        if (state.value.step != AuthStep.AUTHENTICATED || state.value.localAttendee) return
+        if (state.value.step != AuthStep.AUTHENTICATED) return
         val membership = api.eventMembership(selected.id)
         if (membership == null || membership.role != selected.role) openEvent(selected)
     }
 
     fun signOut() {
-        api.clearSession()
-        mutableState.update { AuthUiState(signInGeneration = it.signInGeneration + 1) }
+        viewModelScope.launch {
+            runCatching { api.logout() }
+            api.clearSession()
+            mutableState.update { AuthUiState(step = AuthStep.EMAIL, signInGeneration = it.signInGeneration + 1) }
+        }
     }
 
     private fun launchRequest(block: suspend () -> Unit) {
@@ -341,6 +325,12 @@ fun AuthFlow(
     actions: AuthFlowActions,
 ) {
     when (state.step) {
+        AuthStep.RESTORING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.md)) {
+                CircularProgressIndicator()
+                Text("Restoring your session…", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
         AuthStep.EMAIL ->
             RedesignedEmailScreen(
                 state,
@@ -687,7 +677,7 @@ private fun RedesignedCodeScreen(
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.onSurfaceVariant,
                 )
-            } else if (!state.localAttendee) {
+            } else {
                 Text(
                     text = "Send a new code",
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),

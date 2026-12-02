@@ -4,6 +4,8 @@ import androidx.lifecycle.viewModelScope
 import app.vent.architecture.MviViewModel
 import app.vent.data.VentLocalState
 import app.vent.data.VentLocalStore
+import app.vent.data.VentApi
+import app.vent.api.EventAttendeeDto
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -42,6 +44,7 @@ data class VentUiState(
     val seatAssignments: Map<SummitSession, Map<String, String>> = emptyMap(),
     val customQuests: List<String> = emptyList(),
     val attendees: Set<String> = emptySet(),
+    val attendeeNames: Map<String, String> = emptyMap(),
     val session: SummitSession = SummitSession.KEYNOTE,
     val seating: Map<SummitSession, SessionSeating> = emptyMap(),
     val eventTitle: String = "TechCon Summit 2025",
@@ -236,6 +239,8 @@ class VentViewModel(
     private val attendeeOnly: Boolean = false,
     private val startAsOrganizer: Boolean = false,
     private val accountEmail: String = "",
+    private val api: VentApi? = null,
+    private val eventId: String = "",
 ) : MviViewModel<VentUiState, VentAction, VentEffect>(VentUiState()) {
     internal suspend fun syncPreferences() {
         (localStore as? app.vent.data.SyncingVentLocalStore)?.syncPreferences()
@@ -245,6 +250,16 @@ class VentViewModel(
     private var expectedWrite: VentLocalState? = null
 
     init {
+        if (startAsOrganizer && api != null && eventId.isNotBlank()) {
+            viewModelScope.launch {
+                runCatching { api.eventAttendees(eventId) }
+                    .onSuccess(::applyAttendeeSnapshot)
+                    .onFailure { failure ->
+                        if (failure is kotlinx.coroutines.CancellationException) throw failure
+                        mutableState.update { it.copy(message = "Attendees could not be loaded from the event.") }
+                    }
+            }
+        }
         viewModelScope.launch {
             for (snapshot in writes) {
                 runCatching { localStore.save(snapshot) }.onFailure {
@@ -283,7 +298,6 @@ class VentViewModel(
                             preferences = saved.settings.preferences,
                             activeGate = saved.settings.gate,
                             customQuests = saved.settings.customQuests,
-                            attendees = saved.settings.registeredAttendees,
                             sessionDetails = saved.settings.sessionDetails,
                             sessionRatings = saved.settings.sessionRatings,
                             reminders = saved.settings.reminders,
@@ -298,7 +312,7 @@ class VentViewModel(
                         )
                 }.onFailure {
                     mutableState.update { state ->
-                        state.copy(isLoading = false, message = "Local data could not be loaded. Using demo defaults.")
+                        state.copy(isLoading = false, message = "Event details could not be loaded from this device.")
                     }
                 }
             localStore.changes().collect { saved ->
@@ -331,7 +345,6 @@ class VentViewModel(
                         preferences = saved.settings.preferences,
                         activeGate = saved.settings.gate,
                         customQuests = saved.settings.customQuests,
-                        attendees = saved.settings.registeredAttendees,
                         sessionDetails = saved.settings.sessionDetails,
                         sessionRatings = saved.settings.sessionRatings,
                         reminders = saved.settings.reminders,
@@ -532,10 +545,25 @@ class VentViewModel(
                     }
                 }
             is VentAction.AddAttendees ->
-                if (before.role == DemoRole.ORGANIZER) {
-                    val emails = attendeeEmails(action.text)
-                    mutableState.update { it.copy(attendees = (it.attendees + emails).take(5000).toSet()) }
-                    persist()
+                if (before.role == DemoRole.ORGANIZER && api != null && eventId.isNotBlank()) {
+                    val imported = attendeeImportItems(action.text)
+                    if (imported.isEmpty()) {
+                        mutableState.update { it.copy(message = "Add at least one valid attendee email.") }
+                    } else {
+                        mutableState.update { it.copy(message = "Saving attendees to this event…") }
+                        viewModelScope.launch {
+                            runCatching {
+                                imported.chunked(500).forEach { batch -> api.importEventAttendees(eventId, batch) }
+                                api.eventAttendees(eventId)
+                            }.onSuccess { attendees ->
+                                applyAttendeeSnapshot(attendees)
+                                mutableState.update { it.copy(message = "${imported.size} attendee${if (imported.size == 1) "" else "s"} saved to this event.") }
+                            }.onFailure { failure ->
+                                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                mutableState.update { it.copy(message = "Attendees could not be saved. Check the connection and try again.") }
+                            }
+                        }
+                    }
                 }
             is VentAction.CreateQuest -> {
                 val title = action.title.trim().take(100)
@@ -762,6 +790,16 @@ class VentViewModel(
             )
         expectedWrite = localState
         writes.trySend(localState)
+    }
+
+    private fun applyAttendeeSnapshot(attendees: List<EventAttendeeDto>) {
+        mutableState.update {
+            it.copy(
+                attendees = attendees.mapTo(linkedSetOf()) { attendee -> attendee.email.lowercase() },
+                attendeeNames = attendees.associate { attendee -> attendee.email.lowercase() to attendee.name },
+                message = null,
+            )
+        }
     }
 
     private fun setSeatLayout(mode: SeatLayoutMode) {

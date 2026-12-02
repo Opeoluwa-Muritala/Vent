@@ -163,7 +163,9 @@ internal fun NoEventAccess(
         Button(onRefresh, Modifier.fillMaxWidth().height(MaterialTheme.spacing.action), enabled = !state.loading) {
             Text("Refresh invitations")
         }
-        TextButton(onCreate, enabled = !state.loading) { Text("Create my own event") }
+        if (state.organizerSignup) {
+            TextButton(onCreate, enabled = !state.loading) { Text("Create my own event") }
+        }
         TextButton(onSignOut, enabled = !state.loading) { Text("Use another email") }
     }
 }
