@@ -10,6 +10,12 @@ The images below are reference artboards captured from the supplied redesign bun
 | --- | --- | --- |
 | ![Vent login redesign reference](docs/images/login-reference-mobile.png) | ![Vent organizer attendee list mobile reference](docs/images/attendees-reference-mobile.png) | ![Vent organizer attendee list desktop reference](docs/images/attendees-reference-desktop.png) |
 
+### Actual app capture
+
+This is a screenshot captured directly from the installed Vent Android app on the connected device on 2026-12-02. It is separate from the reference artboards above. A deployed web capture is not included yet.
+
+![Vent Android login screen captured from the running app](docs/images/actual/android-login.png)
+
 The full screen inventory, design tokens, and adaptive layout notes are in [the redesign implementation guide](docs/VENT_REDESIGN.md).
 
 ## Platforms and features
@@ -100,3 +106,5 @@ python -m pytest backend/python/tests
 ```
 
 See [the GitHub Actions workflow](.github/workflows/ci.yml) for the project's configured CI tasks.
+
+Android instrumented Compose UI journey instructions are in [Android UI testing](docs/ANDROID_UI_TESTING.md). The current test uses a fake API and does not send real OTP email or write production data.

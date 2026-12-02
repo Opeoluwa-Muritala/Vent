@@ -36,6 +36,7 @@ internal fun ventTypography(): Typography {
         labelMedium = TextStyle(fontFamily = ventFontFamily, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, lineHeight = 18.sp), // Seg button
         labelSmall = TextStyle(fontFamily = ventFontFamily, fontWeight = FontWeight.Bold, fontSize = 10.sp, lineHeight = 14.sp), // Hall seat mark
     )
+}
 
 val Typography.codePin: TextStyle
     get() = TextStyle(

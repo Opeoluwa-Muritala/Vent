@@ -14,6 +14,7 @@ android {
         applicationId = "app.vent"
         minSdk = 34
         targetSdk = 37
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
         versionName = "1.0.0-demo"
     }
@@ -41,4 +42,8 @@ kotlin {
 dependencies {
     implementation(project(":composeApp"))
     implementation(libs.androidx.activity.compose)
+    androidTestImplementation(libs.compose.ui.test.junit4)
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    debugImplementation(libs.compose.ui.test.manifest)
 }

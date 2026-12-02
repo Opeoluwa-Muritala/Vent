@@ -5,6 +5,7 @@ composeMaterial3 = "1.12.0-alpha03"
 composeAdaptive = "1.3.0"
 composeAdaptiveNavigationSuite = "1.12.0-alpha02"
 composeMaterialIcons = "1.7.3"
+composeUiTest = "1.10.0"
 agp = "9.4.0"
 ktor = "3.6.0"
 serialization = "1.9.0"
@@ -72,6 +73,8 @@ androidx-room-compiler = { module = "androidx.room:room-compiler", version.ref =
 androidx-lifecycle-viewmodel-compose = { module = "androidx.lifecycle:lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-lifecycle-runtime-compose = { module = "androidx.lifecycle:lifecycle-runtime-compose", version.ref = "lifecycle" }
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version = "1.12.0" }
+compose-ui-test-junit4 = { module = "androidx.compose.ui:ui-test-junit4", version.ref = "composeUiTest" }
+compose-ui-test-manifest = { module = "androidx.compose.ui:ui-test-manifest", version.ref = "composeUiTest" }
 androidx-camera-camera2 = { module = "androidx.camera:camera-camera2", version = "1.4.2" }
 androidx-camera-view = { module = "androidx.camera:camera-view", version = "1.4.2" }
 androidx-camera-mlkit-vision = { module = "androidx.camera:camera-mlkit-vision", version = "1.4.2" }

@@ -38,6 +38,8 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
 import androidx.savedstate.serialization.SavedStateConfiguration
 import app.vent.data.SyncingVentLocalStore
+import app.vent.data.VentApi
+import app.vent.data.VentLocalStore
 import app.vent.data.createVentApi
 import app.vent.data.rememberVentLocalStore
 import app.vent.ui.theme.VentButtonShape
@@ -125,9 +127,12 @@ data class NavItem(
 )
 
 @Composable
-fun VentApp() {
+fun VentApp(
+    apiOverride: VentApi? = null,
+    localStoreOverride: VentLocalStore? = null,
+) {
     VentTheme {
-        val authViewModel = viewModel { AuthViewModel(createVentApi()) }
+        val authViewModel = viewModel { AuthViewModel(apiOverride ?: createVentApi()) }
         val api = authViewModel.api
         val authState by authViewModel.state.collectAsState()
         if (authState.step != AuthStep.AUTHENTICATED) {
@@ -157,7 +162,7 @@ fun VentApp() {
         }
         val account = authState.email.trim().lowercase()
         val eventScope = authState.selectedEvent?.id.orEmpty()
-        val accountStore = rememberVentLocalStore(if (account.isEmpty()) "" else "$account:$eventScope")
+        val accountStore = localStoreOverride ?: rememberVentLocalStore(if (account.isEmpty()) "" else "$account:$eventScope")
         val syncStore =
             remember(accountStore, api) {
                 if (account.isEmpty()) null else SyncingVentLocalStore(accountStore, api)
