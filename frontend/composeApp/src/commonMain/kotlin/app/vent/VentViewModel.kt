@@ -886,7 +886,7 @@ class VentViewModel(
             VentAction.PublishLayout -> setLayoutPublication(LayoutPublication.PUBLISHED)
         }
         val after = mutableState.value
-        if (action !is VentAction.OpenSession &&
+        if (intent !is VentAction.OpenSession &&
             (
                 before.venueRows != after.venueRows ||
                     before.seatLayoutMode != after.seatLayoutMode ||
