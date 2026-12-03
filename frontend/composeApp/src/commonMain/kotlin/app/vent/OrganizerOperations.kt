@@ -27,7 +27,7 @@ import app.vent.ui.theme.VentTheme
 import app.vent.ui.theme.spacing
 import app.vent.ui.theme.success
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.Preview
 
 @Composable
 internal fun OrganizerOperations(

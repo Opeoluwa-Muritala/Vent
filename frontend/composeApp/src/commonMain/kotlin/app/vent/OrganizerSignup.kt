@@ -39,7 +39,7 @@ import app.vent.ui.theme.*
 import app.vent.composeapp.generated.resources.Res
 import app.vent.composeapp.generated.resources.events_logo
 import org.jetbrains.compose.resources.painterResource
-import org.jetbrains.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.tooling.preview.Preview
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant

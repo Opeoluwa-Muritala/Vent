@@ -6,6 +6,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.FactCheck
+import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -141,7 +144,7 @@ private class ExpiredViewModel : PanelModel()
         ) {
             Column(Modifier.padding(spacing.sm)) {
                 TextButton({ dispatch(VentAction.Navigate(VentScreen.SCHEDULE)) }) {
-                    Icon(Icons.Outlined.ArrowBack, null)
+                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
                     Text("Back")
                 }
                 Text("Point at the session QR code.", style = MaterialTheme.typography.bodyLarge)
@@ -384,7 +387,7 @@ private class ExpiredViewModel : PanelModel()
                                 Modifier.weight(1f),
                             )
                             Tile(
-                                Icons.Outlined.FactCheck,
+                                Icons.AutoMirrored.Outlined.FactCheck,
                                 "Sessions",
                                 ui.seating.values
                                     .count { it.checkedIn }
@@ -574,7 +577,7 @@ private class ExpiredViewModel : PanelModel()
                             }
                         }
                         TextButton(signOut) {
-                            Icon(Icons.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error)
+                            Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = MaterialTheme.colorScheme.error)
                             Text("Sign out", color = MaterialTheme.colorScheme.error)
                         }
                     }

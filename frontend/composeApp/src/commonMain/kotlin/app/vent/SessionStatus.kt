@@ -132,27 +132,27 @@ internal fun SessionScheduleCard(
     }
 }
 
-@org.jetbrains.compose.ui.tooling.preview.Preview
+@androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun UpcomingLightPreview() = SessionCardPreview(SessionPhase.UPCOMING, false)
 
-@org.jetbrains.compose.ui.tooling.preview.Preview
+@androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun UpcomingDarkPreview() = SessionCardPreview(SessionPhase.UPCOMING, true)
 
-@org.jetbrains.compose.ui.tooling.preview.Preview
+@androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun LiveLightPreview() = SessionCardPreview(SessionPhase.LIVE, false)
 
-@org.jetbrains.compose.ui.tooling.preview.Preview
+@androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun LiveDarkPreview() = SessionCardPreview(SessionPhase.LIVE, true)
 
-@org.jetbrains.compose.ui.tooling.preview.Preview
+@androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun EndedLightPreview() = SessionCardPreview(SessionPhase.ENDED, false)
 
-@org.jetbrains.compose.ui.tooling.preview.Preview
+@androidx.compose.ui.tooling.preview.Preview
 @Composable
 private fun EndedDarkPreview() = SessionCardPreview(SessionPhase.ENDED, true)
 

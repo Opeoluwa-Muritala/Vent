@@ -27,8 +27,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Accessible
-import androidx.compose.material.icons.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.Accessible
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Check
@@ -40,7 +40,7 @@ import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FlashlightOn
 import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UploadFile
@@ -650,7 +650,7 @@ private fun SessionRightContent(
         }
         Column(Modifier.fillMaxWidth().safeDrawingPadding().padding(space.lg), verticalArrangement = Arrangement.spacedBy(space.sm)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(Icons.Outlined.ArrowBack, "Back to Sessions", tint = ink) }
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to Sessions", tint = ink) }
             }
             Surface(shape = CircleShape, color = MaterialTheme.colorScheme.scrim.copy(alpha = .42f)) {
                 Text(
@@ -723,11 +723,11 @@ internal fun ScannerScreen(
             verticalArrangement = Arrangement.spacedBy(space.xl),
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onBack) { Icon(Icons.Outlined.ArrowBack, "Back", tint = MaterialTheme.colorScheme.inverseOnSurface) }
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back", tint = MaterialTheme.colorScheme.inverseOnSurface) }
                 Spacer(Modifier.weight(1f))
                 AssistChip(onClick = {}, label = { Text("●  Vent Live Scanner") })
                 Spacer(Modifier.weight(1f))
-                IconButton({}) { Icon(Icons.Outlined.HelpOutline, "Help", tint = MaterialTheme.colorScheme.inverseOnSurface) }
+                IconButton({}) { Icon(Icons.AutoMirrored.Outlined.HelpOutline, "Help", tint = MaterialTheme.colorScheme.inverseOnSurface) }
             }
             Spacer(Modifier.weight(1f))
             Text(
@@ -878,7 +878,7 @@ internal fun AttendeeImportScreen(
         )
     Page("Attendees (68)", actions = {
         IconButton({ onIntent(AttendeeImportIntent.StartImport) }) { Icon(Icons.Outlined.UploadFile, "Import attendees") }
-        IconButton({}) { Icon(Icons.Outlined.HelpOutline, "Help") }
+        IconButton({}) { Icon(Icons.AutoMirrored.Outlined.HelpOutline, "Help") }
     }) {
         LazyColumn(contentPadding = PaddingValues(space.xl), verticalArrangement = Arrangement.spacedBy(space.lg)) {
             item {
@@ -935,7 +935,7 @@ internal fun AttendeeImportScreen(
                             onIntent(AttendeeImportIntent.SelectFilter(AttendeeFilter.ACCESS))
                         },
                         { Text("Access") },
-                        leadingIcon = { Icon(Icons.Outlined.Accessible, null) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Accessible, null) },
                     )
                 }
             }
@@ -962,7 +962,7 @@ internal fun AttendeeImportScreen(
                         Text("Attendee ${person.initials}", fontWeight = FontWeight.SemiBold)
                         Text(person.department, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    if (person.access) AssistChip({}, { Text("Access") }, leadingIcon = { Icon(Icons.Outlined.Accessible, null) })
+                    if (person.access) AssistChip({}, { Text("Access") }, leadingIcon = { Icon(Icons.AutoMirrored.Outlined.Accessible, null) })
                     if (person.exit) AssistChip({}, { Text("Exit row") })
                     Icon(Icons.Outlined.ChevronRight, "Open attendee")
                 }

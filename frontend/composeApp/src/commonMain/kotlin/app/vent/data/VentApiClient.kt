@@ -343,11 +343,11 @@ class VentApiClient(
             setBody(RefreshRequest(refreshToken.orEmpty()))
         }
         if (response.status == HttpStatusCode.Unauthorized || response.status == HttpStatusCode.Forbidden) {
-            refreshTokenStore?.clear()
+            refreshTokenStore.clear()
             return false
         }
         check(response.status.isSuccess()) { "Session restoration failed" }
-        session = response.body<AuthResponse>().also { if (it.refreshToken.isNotBlank()) refreshTokenStore?.write(it.refreshToken) }
+        session = response.body<AuthResponse>().also { if (it.refreshToken.isNotBlank()) refreshTokenStore.write(it.refreshToken) }
         sessionGeneration++
         return true
     }

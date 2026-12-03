@@ -44,7 +44,7 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsChannel
 import io.ktor.http.Url
 import io.ktor.http.isSuccess
-import io.ktor.utils.io.readRemaining
+import io.ktor.utils.io.readBuffer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -159,7 +159,7 @@ internal fun RemoteEventImage(
             require(parsed.protocol.name == "https" && parsed.host.endsWith(".neon.tech"))
             val response = client.get(url)
             require(response.status.isSuccess())
-            val bytes = response.bodyAsChannel().readRemaining(PHOTO_DOWNLOAD_LIMIT.toLong() + 1).readByteArray()
+            val bytes = response.bodyAsChannel().readBuffer(PHOTO_DOWNLOAD_LIMIT.toLong() + 1).readByteArray()
             require(bytes.size <= PHOTO_DOWNLOAD_LIMIT)
             value = withContext(Dispatchers.Default) { bytes.decodeToImageBitmap() }
         } catch (cancelled: CancellationException) {

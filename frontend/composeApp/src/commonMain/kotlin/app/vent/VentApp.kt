@@ -19,7 +19,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
-import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.currentWindowAdaptiveInfoV2
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.*
@@ -30,7 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
-import androidx.window.core.layout.WindowWidthSizeClass
+import androidx.window.core.layout.WindowSizeClass
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -227,14 +227,15 @@ fun VentApp(
         ) {
             CompositionLocalProvider(LocalEventSwitcher provides authViewModel::showEventPicker) {
                 ProvideAttendeePass(api, authState.selectedEvent) {
-                    val adaptiveInfo = currentWindowAdaptiveInfo()
-                    val widthClass = adaptiveInfo.windowSizeClass.windowWidthSizeClass
-                    val expanded = widthClass != WindowWidthSizeClass.COMPACT
+                    val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
+                    val mediumWidth = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
+                    val expandedWidth = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
+                    val expanded = mediumWidth
                     val navigationType =
                         when {
                             inOperations || (uiState.screen == VentScreen.SCANNER && !expanded) -> NavigationSuiteType.None
-                            widthClass == WindowWidthSizeClass.COMPACT -> NavigationSuiteType.ShortNavigationBarCompact
-                            widthClass == WindowWidthSizeClass.MEDIUM -> NavigationSuiteType.WideNavigationRailCollapsed
+                            !mediumWidth -> NavigationSuiteType.ShortNavigationBarCompact
+                            !expandedWidth -> NavigationSuiteType.WideNavigationRailCollapsed
                             else -> NavigationSuiteType.WideNavigationRailExpanded
                         }
                     NavigationSuiteScaffold(

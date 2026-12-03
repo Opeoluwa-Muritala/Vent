@@ -582,12 +582,12 @@ class VentViewModel(
         }
     }
 
-    override fun onIntent(action: VentAction) {
+    override fun onIntent(intent: VentAction) {
         val before = mutableState.value
-        when (action) {
+        when (intent) {
             is VentAction.PreviewEventAccent ->
                 if (before.role == DemoRole.ORGANIZER) {
-                    mutableState.update { it.copy(previewAccent = action.argb) }
+                    mutableState.update { it.copy(previewAccent = intent.argb) }
                 }
             is VentAction.SetQuestPhase ->
                 if (before.role == DemoRole.ORGANIZER) {
@@ -595,7 +595,7 @@ class VentViewModel(
                         it.copy(
                             questDefinitions =
                                 it.questDefinitions.map { quest ->
-                                    if (quest.title == action.title) quest.copy(phase = action.phase) else quest
+                                    if (quest.title == intent.title) quest.copy(phase = intent.phase) else quest
                                 },
                         )
                     }
@@ -603,72 +603,72 @@ class VentViewModel(
                 }
             is VentAction.SetSessionPhase ->
                 if (before.role == DemoRole.ORGANIZER &&
-                    action.session in (SummitSession.entries + before.sessionDetails.keys)
+                    intent.session in (SummitSession.entries + before.sessionDetails.keys)
                 ) {
                     val details =
-                        before.sessionDetails[action.session] ?: SessionDetails(
-                            action.session.title,
-                            action.session.time,
-                            action.session.room,
-                            action.session.speaker,
+                        before.sessionDetails[intent.session] ?: SessionDetails(
+                            intent.session.title,
+                            intent.session.time,
+                            intent.session.room,
+                            intent.session.speaker,
                         )
                     val updated =
-                        if (action.phase == SessionPhase.LIVE) {
+                        if (intent.phase == SessionPhase.LIVE) {
                             before.sessionDetails.mapValues { (_, entry) ->
                                 if (entry.phase == SessionPhase.LIVE) entry.copy(phase = SessionPhase.ENDED) else entry
                             }
                         } else {
                             before.sessionDetails
                         }
-                    mutableState.update { it.copy(sessionDetails = updated + (action.session to details.copy(phase = action.phase))) }
+                    mutableState.update { it.copy(sessionDetails = updated + (intent.session to details.copy(phase = intent.phase))) }
                     persist()
                 }
             is VentAction.RateSession ->
                 if (before.role == DemoRole.ATTENDEE &&
-                    action.rating in 1..5 &&
-                    before.sessionDetails[action.session]?.phase == SessionPhase.ENDED
+                    intent.rating in 1..5 &&
+                    before.sessionDetails[intent.session]?.phase == SessionPhase.ENDED
                 ) {
                     mutableState.update {
                         it.copy(
-                            sessionRatings = it.sessionRatings + (action.session to action.rating),
-                            message = "Rating saved: ${action.rating} of 5",
+                            sessionRatings = it.sessionRatings + (intent.session to intent.rating),
+                            message = "Rating saved: ${intent.rating} of 5",
                         )
                     }
                     persist()
                 }
             is VentAction.SetReminder ->
                 if (before.role == DemoRole.ATTENDEE &&
-                    action.session in (SummitSession.entries + before.sessionDetails.keys) &&
+                    intent.session in (SummitSession.entries + before.sessionDetails.keys) &&
                     (
-                        action.timestamp == null ||
-                            action.timestamp >
+                        intent.timestamp == null ||
+                            intent.timestamp >
                             kotlin.time.Clock.System
                                 .now()
                                 .toEpochMilliseconds()
                     )
                 ) {
-                    if (action.timestamp != null && action.session !in before.reminders && before.reminders.size >= 64) {
+                    if (intent.timestamp != null && intent.session !in before.reminders && before.reminders.size >= 64) {
                         mutableState.update { it.copy(message = "Remove a reminder before adding another (64 maximum).") }
                     } else {
                         mutableState.update {
                             it.copy(
                                 reminders =
-                                    if (action.timestamp == null) {
-                                        it.reminders - action.session
+                                    if (intent.timestamp == null) {
+                                        it.reminders - intent.session
                                     } else {
-                                        it.reminders + (action.session to action.timestamp)
+                                        it.reminders + (intent.session to intent.timestamp)
                                     },
-                                preferences = if (action.timestamp == null) it.preferences else it.preferences + "Session reminders",
-                                message = if (action.timestamp == null) "Reminder removed" else "Reminder saved",
+                                preferences = if (intent.timestamp == null) it.preferences else it.preferences + "Session reminders",
+                                message = if (intent.timestamp == null) "Reminder removed" else "Reminder saved",
                             )
                         }
                         persist()
                     }
                 }
             is VentAction.CreateSession ->
-                if (before.role == DemoRole.ORGANIZER && action.details.isValid(before.eventDays)) {
+                if (before.role == DemoRole.ORGANIZER && intent.details.isValid(before.eventDays)) {
                     if (api != null && eventId.isNotBlank() && before.liveEventData) {
-                        createRemoteSession(action.details)
+                        createRemoteSession(intent.details)
                     } else {
                         val index =
                             before.sessionDetails.keys
@@ -679,7 +679,7 @@ class VentViewModel(
                             mutableState.update {
                                 it.copy(
                                     sessionDetails =
-                                        it.sessionDetails + (session to action.details.copy(phase = SessionPhase.UPCOMING)),
+                                        it.sessionDetails + (session to intent.details.copy(phase = SessionPhase.UPCOMING)),
                                     screen = VentScreen.SCHEDULE,
                                 )
                             }
@@ -707,14 +707,14 @@ class VentViewModel(
                 }
             is VentAction.SaveSessionDetails ->
                 if (before.role == DemoRole.ORGANIZER) {
-                    val details = action.details
+                    val details = intent.details
                     if (details.isValid(before.eventDays) &&
-                        (action.session in SummitSession.entries || action.session in before.sessionDetails)
+                        (intent.session in SummitSession.entries || intent.session in before.sessionDetails)
                     ) {
-                        val phase = before.sessionDetails[action.session]?.phase ?: SessionPhase.UPCOMING
+                        val phase = before.sessionDetails[intent.session]?.phase ?: SessionPhase.UPCOMING
                         mutableState.update {
                             it.copy(
-                                sessionDetails = it.sessionDetails + (action.session to details.copy(phase = phase)),
+                                sessionDetails = it.sessionDetails + (intent.session to details.copy(phase = phase)),
                             )
                         }
                         persist()
@@ -722,7 +722,7 @@ class VentViewModel(
                 }
             is VentAction.PublishQuest ->
                 if (before.role == DemoRole.ORGANIZER) {
-                    val quest = action.quest
+                    val quest = intent.quest
                     if (quest.title.isNotBlank() &&
                         quest.title.length <= 100 &&
                         quest.prompt.isNotBlank() &&
@@ -739,7 +739,7 @@ class VentViewModel(
                 }
             is VentAction.CompleteQuest ->
                 if (before.role == DemoRole.ATTENDEE && accountEmail.isNotBlank()) {
-                    val quest = before.questDefinitions.firstOrNull { it.title == action.title }
+                    val quest = before.questDefinitions.firstOrNull { it.title == intent.title }
                     val responses = before.questResponses[accountEmail].orEmpty()
                     if (quest != null &&
                         quest.phase == QuestPhase.LIVE &&
@@ -748,16 +748,16 @@ class VentViewModel(
                     ) {
                         val accepted =
                             when (quest.kind) {
-                                "Action" -> action.answer == "Completed"
-                                "Poll" -> action.answer in quest.options
-                                "Quiz" -> action.answer == quest.correctAnswer
+                                "Action" -> intent.answer == "Completed"
+                                "Poll" -> intent.answer in quest.options
+                                "Quiz" -> intent.answer == quest.correctAnswer
                                 else -> false
                             }
                         if (accepted) {
                             mutableState.update {
                                 it.copy(
                                     questResponses =
-                                        it.questResponses + (accountEmail to (responses + (quest.title to action.answer))),
+                                        it.questResponses + (accountEmail to (responses + (quest.title to intent.answer))),
                                     message = "Earned ${quest.points} points",
                                 )
                             }
@@ -769,7 +769,7 @@ class VentViewModel(
                 }
             is VentAction.AddAttendees ->
                 if (before.role == DemoRole.ORGANIZER && api != null && eventId.isNotBlank()) {
-                    val imported = attendeeImportItems(action.text)
+                    val imported = attendeeImportItems(intent.text)
                     if (imported.isEmpty()) {
                         mutableState.update { it.copy(message = "Add at least one valid attendee email.") }
                     } else {
@@ -789,7 +789,7 @@ class VentViewModel(
                     }
                 }
             is VentAction.CreateQuest -> {
-                val title = action.title.trim().take(100)
+                val title = intent.title.trim().take(100)
                 if (before.role == DemoRole.ORGANIZER && title.isNotEmpty() && before.customQuests.none { it.equals(title, true) }) {
                     mutableState.update { it.copy(customQuests = it.customQuests + title) }
                     persist()
@@ -797,12 +797,12 @@ class VentViewModel(
             }
             is VentAction.OpenSession -> {
                 val sessions = before.seating + (before.session to before.sessionSeating())
-                val stored = sessions[action.session] ?: SessionSeating(rows = if (eventId.isBlank()) initialVenueRows() else emptyList())
-                val assignedSeat = if (before.role == DemoRole.ATTENDEE) before.seatAssignments[action.session]?.get(accountEmail) else null
+                val stored = sessions[intent.session] ?: SessionSeating(rows = if (eventId.isBlank()) initialVenueRows() else emptyList())
+                val assignedSeat = if (before.role == DemoRole.ATTENDEE) before.seatAssignments[intent.session]?.get(accountEmail) else null
                 val selected = if (assignedSeat == null) stored else stored.copy(seat = assignedSeat)
                 mutableState.update {
                     it.copy(
-                        session = action.session,
+                        session = intent.session,
                         seating = sessions,
                         selectedSeat = selected.seat,
                         confirmedSeat = selected.seat,
@@ -819,49 +819,49 @@ class VentViewModel(
                 persist()
             }
             is VentAction.Bookmark -> {
-                mutableState.update { it.copy(bookmarks = it.bookmarks.toggled(action.title)) }
+                mutableState.update { it.copy(bookmarks = it.bookmarks.toggled(intent.title)) }
                 persist()
             }
             is VentAction.TogglePreference -> {
-                mutableState.update { it.copy(preferences = it.preferences.toggled(action.name)) }
+                mutableState.update { it.copy(preferences = it.preferences.toggled(intent.name)) }
                 persist()
             }
             is VentAction.SelectGate ->
                 if (before.role == DemoRole.ORGANIZER) {
-                    mutableState.update { it.copy(activeGate = action.gate) }
+                    mutableState.update { it.copy(activeGate = intent.gate) }
                     persist()
                 }
             is VentAction.RenameEvent ->
-                if (mutableState.value.role == DemoRole.ORGANIZER && action.title.isNotBlank()) {
-                    saveEventSettings(before.copy(eventTitle = action.title.trim()))
+                if (mutableState.value.role == DemoRole.ORGANIZER && intent.title.isNotBlank()) {
+                    saveEventSettings(before.copy(eventTitle = intent.title.trim()))
                 }
             is VentAction.SetEventDays ->
-                if (before.role == DemoRole.ORGANIZER && action.count in 1..MAX_EVENT_DAYS) {
-                    if (before.sessionDetails.values.any { it.day > action.count }) {
+                if (before.role == DemoRole.ORGANIZER && intent.count in 1..MAX_EVENT_DAYS) {
+                    if (before.sessionDetails.values.any { it.day > intent.count }) {
                         mutableState.update { it.copy(message = "Move sessions from the removed days first.") }
                     } else {
-                        mutableState.update { it.copy(eventDays = action.count, message = null) }
+                        mutableState.update { it.copy(eventDays = intent.count, message = null) }
                         persist()
                     }
                 }
             is VentAction.SetEventAccent ->
                 if (before.role == DemoRole.ORGANIZER) {
-                    saveEventSettings(before.copy(eventAccent = action.argb, previewAccent = null))
+                    saveEventSettings(before.copy(eventAccent = intent.argb, previewAccent = null))
                 }
             VentAction.ToggleEventPublication ->
                 if (before.role == DemoRole.ORGANIZER) saveEventSettings(before.copy(eventPublished = !before.eventPublished))
             is VentAction.CreateEventQuest ->
-                saveQuest(action.type, action.target, action.points, null)
+                saveQuest(intent.type, intent.target, intent.points, null)
             is VentAction.UpdateEventQuest ->
-                saveQuest(action.type, action.target, action.points, action.id)
+                saveQuest(intent.type, intent.target, intent.points, intent.id)
             VentAction.TogglePoll ->
                 if (mutableState.value.role == DemoRole.ORGANIZER) {
                     mutableState.update { it.copy(pollPaused = !it.pollPaused) }
                     persist()
                 }
-            is VentAction.Navigate -> navigate(action.destination)
-            is VentAction.SwitchRole -> switchRole(action.role)
-            is VentAction.SelectSeat -> selectSeat(action.label)
+            is VentAction.Navigate -> navigate(intent.destination)
+            is VentAction.SwitchRole -> switchRole(intent.role)
+            is VentAction.SelectSeat -> selectSeat(intent.label)
             VentAction.LocateConfirmedSeat ->
                 mutableState.update {
                     it.copy(selectedSeat = it.confirmedSeat, message = "Showing seat ${it.confirmedSeat}")
@@ -869,19 +869,19 @@ class VentViewModel(
             VentAction.ConfirmSeat -> confirmSeat()
             VentAction.CheckIn -> checkIn()
             VentAction.ClearMessage -> mutableState.update { it.copy(message = null) }
-            is VentAction.SetSeatLayout -> setSeatLayout(action.mode)
+            is VentAction.SetSeatLayout -> setSeatLayout(intent.mode)
             VentAction.AddSeatRow -> addSeatRow()
-            is VentAction.SetSeatEditMode -> setSeatEditMode(action.mode)
-            is VentAction.SetSeatEditAvailability -> setSeatEditAvailability(action.availability)
-            is VentAction.SetSeatEditType -> setSeatEditType(action.type)
-            is VentAction.ApplySeatEdit -> applySeatEdit(action.label)
-            is VentAction.SelectEditingRow -> selectEditingRow(action.label)
+            is VentAction.SetSeatEditMode -> setSeatEditMode(intent.mode)
+            is VentAction.SetSeatEditAvailability -> setSeatEditAvailability(intent.availability)
+            is VentAction.SetSeatEditType -> setSeatEditType(intent.type)
+            is VentAction.ApplySeatEdit -> applySeatEdit(intent.label)
+            is VentAction.SelectEditingRow -> selectEditingRow(intent.label)
             VentAction.AddSeatToRow -> resizeEditingRow(1)
             VentAction.RemoveSeatFromRow -> resizeEditingRow(-1)
             VentAction.ToggleEditingRowTier -> toggleEditingRowTier()
-            is VentAction.MoveEditingRow -> moveEditingRow(action.offset)
+            is VentAction.MoveEditingRow -> moveEditingRow(intent.offset)
             VentAction.RemoveEditingRow -> removeEditingRow()
-            is VentAction.SetSeatSelectionOpen -> setSeatSelectionOpen(action.open)
+            is VentAction.SetSeatSelectionOpen -> setSeatSelectionOpen(intent.open)
             VentAction.SaveLayoutDraft -> setLayoutPublication(LayoutPublication.DRAFT)
             VentAction.PublishLayout -> setLayoutPublication(LayoutPublication.PUBLISHED)
         }
