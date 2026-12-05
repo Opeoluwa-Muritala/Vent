@@ -44,6 +44,8 @@ def access(event_id, roles=None):
     member = db().get(Membership, (event_id, g.user.id))
     if not member:
         abort(404)
+    if roles is None and member.role == "STAFF":
+        abort(403)
     if roles and member.role not in roles:
         abort(403)
     return member
@@ -77,16 +79,112 @@ def event_dto(event):
     return dict(
         event.payload,
         id=event.id,
-        sessions=[s.payload for s in sessions],
+        sessions=[dict(s.payload, phase=session_phase(s),
+                       speaker=latest_metadata(event.id, "SESSION_DETAILS", s.id).get("speaker", "")) for s in sessions],
         role=member.role if member else None,
         published=event.published,
     )
 
 
+def latest_metadata(event_id, action, resource_id):
+    row = db().scalar(select(AuditLog).where(
+        AuditLog.event_id == event_id, AuditLog.action == action, AuditLog.resource_id == resource_id
+    ).order_by(AuditLog.created_at.desc(), AuditLog.id.desc()))
+    return row.payload if row else {}
+
+
+def session_phase(row):
+    return latest_metadata(row.event_id, "SESSION_PHASE", row.id).get("phase", "UPCOMING")
+
+
+def audit(event_id, action, resource_id, payload):
+    db().add(AuditLog(id=uid(), actor_user_id=g.user.id, event_id=event_id, action=action,
+                      resource_type="operation", resource_id=resource_id, payload=payload,
+                      created_at=datetime.now(timezone.utc)))
+
+
+@api.post("/sessions/<identifier>/phase")
+@protected
+def set_session_phase(identifier):
+    row = session(identifier, ["ORGANIZER"], True)
+    get(Event, row.event_id, True)
+    phase = text(body(["phase"])["phase"], 20)
+    if phase not in ("UPCOMING", "LIVE", "ENDED"):
+        abort(400)
+    if phase == "LIVE":
+        for other in db().scalars(select(Session).where(Session.event_id == row.event_id, Session.id != row.id)):
+            if session_phase(other) == "LIVE":
+                audit(row.event_id, "SESSION_PHASE", other.id, {"phase": "ENDED"})
+    audit(row.event_id, "SESSION_PHASE", row.id, {"phase": phase})
+    return dict(row.payload, phase=phase)
+
+
+@api.get("/events/<identifier>/halls")
+@protected
+def halls(identifier):
+    access(identifier)
+    return [dict(h.payload, id=h.id) for h in db().scalars(select(Hall).where(Hall.event_id == identifier))]
+
+
+@api.get("/sessions/<identifier>/attendees")
+@protected
+def session_attendees(identifier):
+    row = session(identifier, ["ORGANIZER", "STAFF"])
+    labels = {s["id"]: s["label"] for s in row.hall.payload["seats"]}
+    return [{"attendeeId": b.user_id, "seatLabel": labels.get(b.seat_id, ""), "checkedIn": bool(b.checked_in)}
+            for b in db().scalars(select(Booking).where(Booking.session_id == identifier))]
+
+
+@api.post("/sessions/<identifier>/checkin/staff")
+@protected
+def staff_checkin(identifier):
+    row = session(identifier, ["ORGANIZER", "STAFF"], True)
+    data = body(optional=["token", "attendeeId"])
+    if bool(data.get("token")) == bool(data.get("attendeeId")):
+        abort(400)
+    if data.get("token"):
+        claims = decode(text(data["token"], 4096), "pass")
+        if claims.get("event") != row.event_id:
+            abort(400)
+        user_id = claims.get("sub")
+    else:
+        user_id = text(data["attendeeId"], 36)
+    try:
+        user_id = str(uuid.UUID(user_id))
+    except (ValueError, TypeError, AttributeError):
+        abort(400)
+    member = db().get(Membership, (row.event_id, user_id))
+    if not member or member.role != "ATTENDEE":
+        abort(404)
+    result = record_checkin(row, user_id)
+    audit(row.event_id, "STAFF_CHECKIN", row.id, {"attendeeId": user_id})
+    return result
+
+
+@api.post("/halls/<identifier>/draft")
+@protected
+def save_layout_draft(identifier):
+    hall = get(Hall, identifier, True)
+    access(hall.event_id, ["ORGANIZER"])
+    value = layout(body(["width", "height", "seats", "elements"]))
+    audit(hall.event_id, "HALL_DRAFT", hall.id, value)
+    audit(hall.event_id, "HALL_STATUS", hall.id, {"published": False})
+    return "", 204
+
+
+@api.get("/halls/<identifier>/draft")
+@protected
+def layout_draft(identifier):
+    hall = get(Hall, identifier)
+    access(hall.event_id, ["ORGANIZER"])
+    return dict(latest_metadata(hall.event_id, "HALL_DRAFT", hall.id) or hall.payload, id=hall.id, name=hall.name,
+                layoutPublished=latest_metadata(hall.event_id, "HALL_STATUS", hall.id).get("published", False))
+
+
 @api.get("/events/<identifier>/membership")
 @protected
 def membership(identifier):
-    member = access(identifier)
+    member = access(identifier, ["ORGANIZER", "ATTENDEE", "STAFF"])
     return {"eventId": identifier, "role": member.role}
 
 
@@ -203,9 +301,13 @@ def import_attendees(identifier):
         abort(400)
     result = []
     for item in data["attendees"]:
-        if not isinstance(item, dict) or set(item) != {"name", "email"}:
+        if not isinstance(item, dict) or not {"name", "email"} <= item.keys() or set(item) - {"name", "email", "group", "needsAccessible"}:
             abort(400)
         address, name = email(item["email"]), text(item["name"], 120)
+        group = text(item.get("group", ""), 120, 0)
+        accessible = item.get("needsAccessible", False)
+        if not isinstance(accessible, bool):
+            abort(400)
         user = db().scalar(select(User).where(func.lower(User.email) == address))
         if not user:
             user = User(id=uid(), email=address, name=name)
@@ -213,6 +315,8 @@ def import_attendees(identifier):
             db().flush()
         if not db().get(Membership, (identifier, user.id)):
             db().add(Membership(event_id=identifier, user_id=user.id, role="ATTENDEE"))
+        if "group" in item or "needsAccessible" in item:
+            audit(identifier, "ATTENDEE_DETAILS", user.id, {"group": group, "needsAccessible": accessible})
         result.append({"id": user.id, "name": user.name, "email": user.email})
     return result, 201
 
@@ -224,7 +328,8 @@ def attendees(identifier):
     users = db().scalars(
         select(User).join(Membership).where(Membership.event_id == identifier, Membership.role == "ATTENDEE")
     ).all()
-    return [{"id": u.id, "name": u.name, "email": u.email} for u in users]
+    return [dict({"id": u.id, "name": u.name, "email": u.email},
+                 **latest_metadata(identifier, "ATTENDEE_DETAILS", u.id)) for u in users]
 
 
 def layout(data):
@@ -249,7 +354,7 @@ def layout(data):
         if (
             sid in seen
             or label in labels
-            or seat["type"] not in ("STANDARD", "ACCESSIBLE", "VIP", "BLOCKED")
+            or seat["type"] not in ("STANDARD", "ACCESSIBLE", "VIP", "BLOCKED", "COMPANION")
             or seat["state"] not in ("FREE", "BLOCKED")
         ):
             abort(400)
@@ -299,6 +404,8 @@ def save_layout(identifier):
             abort(409, description="Unassign bookings before changing the hall layout")
         s.version += 1
     hall.payload = dict(layout(body(["width", "height", "seats", "elements"])), name=hall.payload["name"])
+    audit(hall.event_id, "HALL_DRAFT", hall.id, hall.payload)
+    audit(hall.event_id, "HALL_STATUS", hall.id, {"published": True})
     return "", 204
 
 
@@ -306,7 +413,7 @@ def save_layout(identifier):
 @protected
 def create_session():
     data = schedule(
-        body(["eventId", "hallId", "title", "startsAt", "endsAt", "checkInOpensAt", "checkInClosesAt"]), True
+        body(["eventId", "hallId", "title", "startsAt", "endsAt", "checkInOpensAt", "checkInClosesAt"], ["speaker"]), True
     )
     access(data["eventId"], ["ORGANIZER"])
     hall = get(Hall, data["hallId"], True)
@@ -314,7 +421,9 @@ def create_session():
         abort(400)
     row = Session(id=uid(), event_id=hall.event_id, hall_id=hall.id, payload=dict(data, id=uid()))
     db().add(row)
-    return row.payload, 201
+    speaker = text(data.get("speaker", ""), 160, 0)
+    audit(row.event_id, "SESSION_DETAILS", row.id, {"speaker": speaker})
+    return dict(row.payload, speaker=speaker), 201
 
 
 def seats(row):
@@ -356,13 +465,21 @@ def preview(identifier):
     ):
         abort(400)
     for user_id in ids:
-        if not db().get(Membership, (row.event_id, user_id)):
+        member = db().get(Membership, (row.event_id, user_id))
+        if not member or member.role != "ATTENDEE":
             abort(400, description="Attendees must belong to the event")
     existing = db().scalars(select(Booking).where(Booking.session_id == identifier)).all()
     assigned = {b.user_id for b in existing}
     pending = [i for i in ids if i not in assigned]
-    free = [s["id"] for s in seats(row) if s["state"] == "FREE" and s["type"] != "BLOCKED"]
-    assignments = dict(zip(pending, free))
+    free = [s for s in seats(row) if s["state"] == "FREE" and s["type"] != "BLOCKED"]
+    needs_accessible = {user_id for user_id in pending
+                        if latest_metadata(row.event_id, "ATTENDEE_DETAILS", user_id).get("needsAccessible")}
+    assignments = {}
+    for user_id in sorted(pending, key=lambda value: value not in needs_accessible):
+        seat = next((s for s in free if user_id not in needs_accessible or s["type"] == "ACCESSIBLE"), None)
+        if seat:
+            assignments[user_id] = seat["id"]
+            free.remove(seat)
     assignments.update({b.user_id: b.seat_id for b in existing if b.user_id in ids})
     preview_id = uid()
     db().add(
@@ -455,6 +572,8 @@ def printed_code(identifier):
 
 
 def record_checkin(row, user_id):
+    if session_phase(row) == "ENDED":
+        abort(409, description="Session has ended")
     now = time.time()
     if (
         not timestamp(row.payload["checkInOpensAt"]).timestamp()
@@ -536,7 +655,7 @@ def polls(identifier):
     session(identifier, ["ORGANIZER"] if request.method == "POST" else None)
     if request.method == "GET":
         return [
-            dict(p.payload, id=p.id, sessionId=identifier)
+            dict(p.payload, id=p.id, sessionId=identifier, status=effective_poll_status(p))
             for p in db().scalars(select(Poll).where(Poll.session_id == identifier))
         ]
     data = body(["question", "options"])
@@ -558,7 +677,7 @@ def answer(identifier):
     poll = get(Poll, identifier, True)
     session(poll.session_id)
     option = number(body(["optionIndex"])["optionIndex"], 0, len(poll.payload["options"]) - 1, True)
-    if poll.payload["status"] != "OPEN" or db().get(Answer, (identifier, g.user.id)):
+    if effective_poll_status(poll) != "OPEN" or db().get(Answer, (identifier, g.user.id)):
         abort(409)
     db().add(Answer(poll_id=identifier, user_id=g.user.id, option=option))
     return "", 204
@@ -571,6 +690,27 @@ def close_poll(identifier):
     session(poll.session_id, ["ORGANIZER"])
     poll.payload = dict(poll.payload, status="CLOSED")
     return "", 204
+
+
+@api.post("/polls/<identifier>/status")
+@protected
+def poll_status(identifier):
+    poll = get(Poll, identifier, True)
+    row = session(poll.session_id, ["ORGANIZER"])
+    status = text(body(["status"])["status"], 10)
+    if status not in ("OPEN", "PAUSED", "CLOSED") or poll.status == "CLOSED":
+        abort(409)
+    # The shared schema permits OPEN/CLOSED; pause is durable event-scoped metadata.
+    poll.payload = dict(poll.payload, status="CLOSED" if status == "CLOSED" else "OPEN")
+    audit(row.event_id, "POLL_STATUS", poll.id, {"status": status})
+    return "", 204
+
+
+def effective_poll_status(poll):
+    if poll.status == "CLOSED":
+        return "CLOSED"
+    row = get(Session, poll.session_id)
+    return latest_metadata(row.event_id, "POLL_STATUS", poll.id).get("status", poll.status)
 
 
 @api.get("/polls/<identifier>/results")
@@ -729,7 +869,7 @@ def generate_wrapped(identifier):
 @api.get("/events/<identifier>/occupancy")
 @protected
 def occupancy(identifier):
-    access(identifier, ["ORGANIZER", "STAFF"])
+    access(identifier, ["ORGANIZER"])
     result = []
     now = time.time()
     for row in db().scalars(select(Session).where(Session.event_id == identifier)):

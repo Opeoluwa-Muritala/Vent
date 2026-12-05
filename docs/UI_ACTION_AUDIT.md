@@ -1,52 +1,40 @@
-# Vent UI action and screen audit
+﻿# UI action fixes
 
-This is a source-level audit of the current Compose UI and API. It records controls whose handlers do not complete the action implied by their label, and screens for which the current UI/API has no complete flow. The Compose UI test added in `frontend/androidApp/src/androidTest/kotlin/app/vent/VentUserJourneyTest.kt` covers attendee login, tab navigation, and a scrollable screen using a fake API. It does not yet validate every control or organizer workflow.
+The routed Compose UI now uses server-confirmed operations instead of placeholder success states.
 
-## Controls that need a product decision
+## Roles
 
-| Screen | Control | Current behavior | Candidate behavior for review |
-| --- | --- | --- | --- |
-| Event setup | Manage speakers | No action is connected. | Open a speaker directory where event organizers can create, edit, and remove speaker profiles. This needs speaker CRUD API support. |
-| Event setup | Customise theme | No action is connected from this screen. | Open the existing theme editor and persist the selected event theme. Confirm whether theme changes are organizer-only and immediately visible to attendees. |
-| Event setup | Publish event | No action is connected. | Publish the event through an API operation that changes `events.published`, with a confirmation step. |
-| Live controls | End session | No action is connected. | End the selected session, prevent further check-ins, and retain attendance records. Requires a session state API operation. |
-| Organizer schedule | Hall selector | The selector does not apply a hall choice. | Load event halls, let the organizer select one, and save that hall on the session. |
-| Organizer seating | Add seat / Remove seat / Move up / Move down / Add row | The controls are present but their current handlers do not update or persist the layout. | Edit the selected row and seats, with undo or confirmation for destructive changes. |
-| Organizer seating | Run preview again / Confirm assignment | These controls do not complete the corresponding preview/commit API flow. | Call the assignment preview endpoint, show its result, then commit that preview on explicit confirmation. |
-| Organizer seating | Save draft / Publish layout | The current controls do not persist a draft or publish a new layout version. | Save a versioned hall layout draft and publish it with a separate confirmation. |
-| Theme builder | Reset to generated / Apply theme | The controls do not complete a durable reset or apply operation; the builder also has no normal navigation route. | Link the screen from event setup, provide a generated-theme preview, then save/apply it to the event. |
-| Theme builder | Get directions / Set reminder | The controls are not connected to a working directions or reminder flow. | Open the venue directions screen / schedule a local reminder after asking for the needed permission. |
-| Profile | Notification permission | The control does not complete the platform permission request and preference save. | Request notification permission on Android/iOS, explain denial, and persist the selected reminder preferences. |
-| Scanner | Vent Live Scanner chip | The chip is a status label with no action. | Keep it as a non-interactive status label, or make it open scanner setup/help. |
-| Scanner | Help | The control has no help destination. | Open a short guide covering camera permission, pass scanning, and duplicate/invalid pass responses. |
-| Organizer dialog | Speaker chips | Chip click handlers are empty. | Remove click affordance if they are informational, or open the selected speaker profile. |
+`Role` has three values: `ATTENDEE`, `ORGANIZER`, and `STAFF`. Staff enter a check-in-only screen with session selection, pass scanning, attendee search, manual check-in, event switching, and sign-out. Staff cannot navigate to organizer or attendee features. The Flask API independently restricts staff to check-in operations and the attendee/session information needed for them.
 
-No candidate behavior above has been implemented as part of this audit. Please decide which behavior you want for each row before those product flows are built.
+## Corrected interactions
 
-## Missing screens and API operations
+- Door scanning mounts the platform camera. Signed event passes are verified against the selected event/session before attendance is recorded. Duplicate scans do not award points again. Invalid, expired, foreign-event, unassigned, and closed-session requests fail without displaying success.
+- The attendee pass QR uses its issued token. The obsolete static QR and simulated scanner are no longer used.
+- Start/end session actions persist session phase. Ending a session closes further check-ins. The UI asks for confirmation before ending it.
+- Organizer seating uses the interactive map and existing row/seat editor. Drafts save separately from published layouts. Assignment preview and commit use versioned server operations. Accessible-seat requests are respected during assignment.
+- CSV import parses quoted values, allows real column mapping, and reports invalid rows and duplicates. Group and accessibility values are submitted and stored.
+- Session creation submits check-in opening/closing times, venue selection, and speaker. Existing halls are reused by name.
+- Poll creation, voting, pause/resume, closing, and results use the API. Visible poll results refresh every second without an explanatory refresh label. Polling is cancelled when leaving the relevant screen.
+- Notifications request platform permission. Profile activity displays recorded activity. Directions use the attendee's assigned seat and actual layout instead of fixed C4 instructions.
+- Recap generation uses the API, and attendee recap totals use returned data.
+- Obsolete setup/theme surfaces delegate to the maintained setup screen. Informational speaker chips no longer advertise an empty click action.
 
-### Organizer team management
+## Validation
 
-There is no screen to invite, list, or remove event co-organizers. The existing attendee-import operation assigns attendee membership; it must not be used to grant organizer access. The API needs an event-scoped organizer membership operation before a team-management UI can be completed.
+Python regression tests cover event isolation, staff authorization, signed-pass check-in, duplicate scans, ended sessions, draft/publish separation, attendee metadata, and poll lifecycle. Shared Kotlin tests were added for CSV mapping, staff navigation restrictions, and refreshing poll results.
 
-Decisions needed: who may invite co-organizers, whether invitees must verify email first, which roles are available (organizer versus staff), and whether organizers may remove themselves or the event owner.
+The final focused Python run passed all seven tests. Ruff and whitespace checks passed. An earlier full Python run had 39 passing tests and one failure in `test_refresh_rotation_keeps_one_session_and_logout_releases_its_slot`; that authentication-refresh failure is outside the UI-action implementation.
 
-### Speaker management
+Gradle was stopped at the user's request and must not be run without a new instruction. Kotlin compilation, instrumented UI tests, and physical-camera verification remain unverified in this change. The added operations target the active Flask backend; the legacy Ktor service does not implement the new endpoints.
 
-The event setup surface advertises speaker management, but the API currently supports speaker image upload only and has no speaker profile CRUD flow. The UI needs a speaker list, create/edit form, and profile detail state after the service contract is defined.
+## UI review
 
-### Event publication and session lifecycle
-
-The database stores event publication state, but there is no matching API action wired to the event setup control. Session end/pause lifecycle actions also lack complete API-backed state transitions. A visible control should only be enabled when its state change is persisted and reflected in attendee views.
-
-### Theme editing and navigation
-
-Theme-building UI exists in source but is not reachable from normal navigation. Its apply/reset/directions/reminder actions need API or platform behavior and an entry point from event setup.
-
-## Coverage status
-
-- Android login and OTP verification: covered by a fake API Compose UI journey; test execution is left to the repository owner.
-- Attendee navigation, Quests scrolling, and pass screen: included in that same journey.
-- Organizer flows: not covered by the current instrumented journey.
-- Web deployed login: not captured or exercised in this pass.
-- Actual Android screenshot: captured from the running installed Vent app at `docs/images/actual/android-login.png`.
+| Check | Status |
+| --- | --- |
+| Existing theme and spacing tokens | Source checked |
+| Material controls and touch targets | Source checked |
+| Loading, empty, error, and confirmed-success states | Source checked |
+| Staff authorization in UI and API | Regression tested |
+| Check-in light/dark state previews | Added; rendering unverified |
+| Kotlin build, lint, and instrumented tests | Not run: user instruction |
+| Camera permission, hardware torch, and QR scan on devices | Requires device verification |

@@ -86,7 +86,7 @@ internal fun RedesignedLiveControlsScreen(
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(spacing.gap),
                     ) {
-                        LiveControlsLeftColumn(keynote = keynote, dispatch = dispatch)
+                        LiveControlsLeftColumn(keynote = keynote, keynoteSession = uiState.session, dispatch = dispatch)
                     }
 
                     Column(
@@ -126,7 +126,7 @@ internal fun RedesignedLiveControlsScreen(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(spacing.gap),
                 ) {
-                    LiveControlsLeftColumn(keynote = keynote, dispatch = dispatch)
+                    LiveControlsLeftColumn(keynote = keynote, keynoteSession = uiState.session, dispatch = dispatch)
                     LiveControlsRightColumn(
                         uiState = uiState,
                         isCreatingPoll = isCreatingPoll,
@@ -162,21 +162,16 @@ internal fun RedesignedLiveControlsScreen(
 @Composable
 private fun LiveControlsLeftColumn(
     keynote: SessionDetails,
+    keynoteSession: SummitSession,
     dispatch: (VentAction) -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
+    var confirmEnd by rememberSaveable { mutableStateOf(false) }
 
     Surface(shape = VentHeroShape, color = colors.hero, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.padding(spacing.xl), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
-            Surface(shape = VentTagShape, color = colors.live) {
-                Text(
-                    text = "Live",
-                    color = colors.onLive,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
-                )
-            }
+            SessionStatus(keynote.phase)
             Text(keynote.title, style = MaterialTheme.typography.headlineSmall, color = colors.onHero)
             Text("${keynote.room} · ${keynote.time}", style = MaterialTheme.typography.bodyMedium, color = colors.heroMuted)
         }
@@ -192,13 +187,18 @@ private fun LiveControlsLeftColumn(
     }
 
     OutlinedButton(
-        onClick = { /* End session */ },
+        onClick = { confirmEnd = true },
         modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight),
         shape = VentButtonShape,
         border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.error),
+        enabled = keynote.phase != SessionPhase.ENDED,
     ) {
         Text("End session", color = colors.error, style = MaterialTheme.typography.labelLarge)
     }
+    if (confirmEnd) AlertDialog(onDismissRequest = { confirmEnd = false }, title = { Text("End this session?") },
+        text = { Text("Further check-ins will be closed. Attendance records will be kept.") },
+        confirmButton = { Button({ confirmEnd = false; dispatch(VentAction.SetSessionPhase(keynoteSession, SessionPhase.ENDED)) }) { Text("End session") } },
+        dismissButton = { TextButton({ confirmEnd = false }) { Text("Cancel") } })
 }
 
 @Composable
@@ -217,7 +217,7 @@ private fun LiveControlsRightColumn(
 ) {
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
-    val poll = uiState.questDefinitions.lastOrNull { it.kind == "Poll" && it.phase == QuestPhase.LIVE }
+    val poll = uiState.questDefinitions.lastOrNull { it.kind == "Poll" && it.phase == QuestPhase.LIVE && (!uiState.liveEventData || it.sessionId == uiState.session.name) }
 
     if (isCreatingPoll) {
         Surface(shape = VentCardShape, color = colors.surface, modifier = Modifier.fillMaxWidth()) {
@@ -288,8 +288,8 @@ private fun LiveControlsRightColumn(
                 Text("Live poll", style = MaterialTheme.typography.titleLarge)
                 Text(poll.prompt, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
 
-                poll.options.forEach { opt ->
-                    Text("$opt · 0", style = MaterialTheme.typography.bodyMedium)
+                poll.options.forEachIndexed { index, opt ->
+                    Text("$opt · ${poll.id?.let { uiState.pollResults[it] }?.counts?.getOrNull(index) ?: 0}", style = MaterialTheme.typography.bodyMedium)
                     Surface(
                         modifier = Modifier.fillMaxWidth().height(spacing.sm),
                         shape =
@@ -300,7 +300,6 @@ private fun LiveControlsRightColumn(
                     }
                 }
 
-                Text("Refreshes every 3 seconds", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
 
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.sm)) {
                     OutlinedButton(onClick = {
@@ -342,9 +341,7 @@ private fun LiveControlsRightColumn(
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.onSurfaceVariant,
             )
-            Button(onClick = {
-                // Generate Wrapped
-            }, modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape) {
+            Button(onClick = { dispatch(VentAction.GenerateWrapped) }, modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight), shape = VentButtonShape, enabled = !uiState.operationBusy) {
                 Text("Generate Wrapped", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -407,7 +404,8 @@ internal fun RedesignedOccupancyScreen(
                             Column(Modifier.padding(spacing.lg), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                                 Text(details.title, style = MaterialTheme.typography.titleLarge)
                                 Text("${details.room} · ${details.time}", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-                                Text("Seat occupancy is shown after a layout is configured for this session.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                                val occupancy = uiState.occupancy.firstOrNull { it.sessionId == session.name }
+                                Text(occupancy?.let { "${it.checkedIn} checked in · ${it.assigned} assigned · ${it.capacity} seats" } ?: "Loading occupancy…", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                                 OutlinedButton(
                                     onClick = {
                                         dispatch(VentAction.OpenSession(session))

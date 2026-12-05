@@ -125,7 +125,7 @@ internal actual fun CheckInCamera(
                                     (value.length == 6 && value.all { it in '0'..'9' }) ||
                                         (
                                             value.length <= 4096 &&
-                                                value.split('.').size == 3 &&
+                                                value.split('.').size in 2..3 &&
                                                 value.all { it.isLetterOrDigit() || it in "._-" }
                                         )
                                 }

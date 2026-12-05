@@ -13,7 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.text.font.FontWeight
 import app.vent.ui.theme.*
 
 /**
@@ -315,6 +314,7 @@ private fun RedesignedNewSessionScreen(
                             onCheckInCloseChange = { checkInClose = it },
                             hall = hall,
                             onHallChange = { hall = it },
+                            eventDays = uiState.eventDays,
                         )
                     }
 
@@ -334,6 +334,9 @@ private fun RedesignedNewSessionScreen(
                                         room = hall,
                                         speaker = speakerName,
                                         day = selectedDay,
+                                        hallId = uiState.halls.firstOrNull { it.name == hall }?.id,
+                                        checkInOpen = checkInOpen,
+                                        checkInClose = checkInClose,
                                     ),
                                 )
                             },
@@ -360,6 +363,7 @@ private fun RedesignedNewSessionScreen(
                         onCheckInCloseChange = { checkInClose = it },
                         hall = hall,
                         onHallChange = { hall = it },
+                            eventDays = uiState.eventDays,
                     )
                     NewSessionSpeakerFields(
                         speakerName = speakerName,
@@ -373,6 +377,9 @@ private fun RedesignedNewSessionScreen(
                                     room = hall,
                                     speaker = speakerName,
                                     day = selectedDay,
+                                    hallId = uiState.halls.firstOrNull { it.name == hall }?.id,
+                                    checkInOpen = checkInOpen,
+                                    checkInClose = checkInClose,
                                 ),
                             )
                         },
@@ -399,6 +406,7 @@ private fun NewSessionFormFields(
     onCheckInCloseChange: (String) -> Unit,
     hall: String,
     onHallChange: (String) -> Unit,
+    eventDays: Int = 2,
 ) {
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
@@ -427,7 +435,7 @@ private fun NewSessionFormFields(
     // Day selector
     Surface(shape = VentSegContainerShape, color = colors.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
         Row(modifier = Modifier.padding(spacing.xs), horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
-            listOf(1, 2).forEach { day ->
+            (1..eventDays).forEach { day ->
                 val active = selectedDay == day
                 Surface(
                     shape = VentSegButtonShape,
@@ -491,14 +499,8 @@ private fun NewSessionFormFields(
     // Hall Selector
     Column(verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
         Text("Hall", style = MaterialTheme.typography.titleSmall)
-        OutlinedButton(
-            onClick = { /* Pickers */ },
-            modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight),
-            shape = VentButtonShape,
-            border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.primary),
-        ) {
-            Text(hall, color = colors.primary, style = MaterialTheme.typography.labelLarge)
-        }
+        OutlinedTextField(hall, onHallChange, Modifier.fillMaxWidth(), label = { Text("Hall name") },
+            supportingText = { Text("Enter an existing hall name to reuse it, or a new name to create a hall.") })
     }
 }
 

@@ -135,10 +135,10 @@ internal fun SessionReminderHost(
     BindPlatformReminders(
         ui.reminders.mapKeys { it.key.name },
         ui.reminders.keys.associate { it.name to (ui.sessionDetails[it]?.title ?: it.title) },
-        ui.role == DemoRole.ATTENDEE && "Session reminders" in ui.preferences,
+        ui.role == Role.ATTENDEE && "Session reminders" in ui.preferences,
     )
     LaunchedEffect(ui.reminders, ui.role, ui.preferences, focused) {
-        if (!focused || ui.role != DemoRole.ATTENDEE || "Session reminders" !in ui.preferences) return@LaunchedEffect
+        if (!focused || ui.role != Role.ATTENDEE || "Session reminders" !in ui.preferences) return@LaunchedEffect
         val reminder = ui.reminders.minByOrNull { it.value } ?: return@LaunchedEffect
         kotlinx.coroutines.delay(
             (

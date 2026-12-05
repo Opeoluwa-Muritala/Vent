@@ -103,6 +103,7 @@ internal fun RedesignedOrganizerMainScreen(
                             attendeeCount = uiState.attendees.size,
                             questCount = if (uiState.liveEventData) uiState.eventQuests.size else uiState.questDefinitions.size,
                             hasSession = currentSession != null,
+                            currentSession = currentSession,
                             dispatch = dispatch,
                         )
                     }
@@ -126,6 +127,7 @@ internal fun RedesignedOrganizerMainScreen(
                         attendeeCount = uiState.attendees.size,
                         questCount = if (uiState.liveEventData) uiState.eventQuests.size else uiState.questDefinitions.size,
                         hasSession = currentSession != null,
+                        currentSession = currentSession,
                         dispatch = dispatch,
                     )
                     OrganizerMainRightColumn(dispatch = dispatch)
@@ -142,6 +144,7 @@ private fun OrganizerMainLeftColumn(
     attendeeCount: Int,
     questCount: Int,
     hasSession: Boolean,
+    currentSession: SummitSession?,
     dispatch: (VentAction) -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
@@ -185,7 +188,13 @@ private fun OrganizerMainLeftColumn(
             }
 
             Button(
-                onClick = { dispatch(VentAction.Navigate(if (hasSession) VentScreen.CONTROLS else VentScreen.SCHEDULE)) },
+                onClick = {
+                    if (currentSession != null) {
+                        dispatch(VentAction.OpenSession(currentSession))
+                        dispatch(VentAction.SetSessionPhase(currentSession, SessionPhase.LIVE))
+                    }
+                    dispatch(VentAction.Navigate(if (hasSession) VentScreen.CONTROLS else VentScreen.SCHEDULE))
+                },
                 modifier =
                     Modifier
                         .fillMaxWidth()

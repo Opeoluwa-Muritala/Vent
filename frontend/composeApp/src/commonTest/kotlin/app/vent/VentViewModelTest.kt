@@ -35,7 +35,7 @@ class VentViewModelTest {
             repeat(65) { index ->
                 model.onAction(VentAction.CreateSession(SessionDetails("Talk $index", "10:00 AM – 11:00 AM", "Hall A", "Speaker")))
             }
-            model.onAction(VentAction.SwitchRole(DemoRole.ATTENDEE))
+            model.onAction(VentAction.SwitchRole(Role.ATTENDEE))
             (1..65).forEach { index -> model.onAction(VentAction.SetReminder(SummitSession("LOCAL_$index"), 4_102_444_800_000L)) }
             dispatcher.scheduler.advanceUntilIdle()
             assertEquals(64, store.saved.settings.reminders.size)
@@ -59,21 +59,21 @@ class VentViewModelTest {
 
     @Test fun pausedAndEndedPollsDoNotAcceptVotes() =
         runTest {
-            val model = VentViewModel(FakeLocalStore(), accountEmail = "attendee@vent.demo")
+            val model = VentViewModel(FakeLocalStore(), accountEmail = "attendee@vent.test")
             dispatcher.scheduler.advanceUntilIdle()
-            model.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            model.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             model.onAction(VentAction.PublishQuest(QuestDefinition("Poll", "Poll", "Choose one", 10, listOf("A", "B"))))
             model.onAction(VentAction.TogglePoll)
-            model.onAction(VentAction.SwitchRole(DemoRole.ATTENDEE))
+            model.onAction(VentAction.SwitchRole(Role.ATTENDEE))
             model.onAction(VentAction.CompleteQuest("Poll", "A"))
             assertTrue(
                 model.uiState.value.questResponses
                     .isEmpty(),
             )
-            model.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            model.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             model.onAction(VentAction.TogglePoll)
             model.onAction(VentAction.SetQuestPhase("Poll", QuestPhase.ENDED))
-            model.onAction(VentAction.SwitchRole(DemoRole.ATTENDEE))
+            model.onAction(VentAction.SwitchRole(Role.ATTENDEE))
             model.onAction(VentAction.CompleteQuest("Poll", "A"))
             assertTrue(
                 model.uiState.value.questResponses
@@ -180,7 +180,7 @@ class VentViewModelTest {
                 model.uiState.value.sessionDetails
                     .isEmpty(),
             )
-            model.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            model.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             model.onAction(VentAction.CreateSession(first))
             model.onAction(VentAction.CreateSession(second))
             dispatcher.scheduler.advanceUntilIdle()
@@ -198,8 +198,8 @@ class VentViewModelTest {
             val store = FakeLocalStore()
             val model = VentViewModel(store)
             dispatcher.scheduler.advanceUntilIdle()
-            model.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
-            model.onAction(VentAction.AddAttendees("one@vent.demo two@vent.demo"))
+            model.onAction(VentAction.SwitchRole(Role.ORGANIZER))
+            model.onAction(VentAction.AddAttendees("one@vent.test two@vent.test"))
             model.onAction(VentAction.AutoAssignSeats)
             dispatcher.scheduler.advanceUntilIdle()
             val assigned =
@@ -263,10 +263,10 @@ class VentViewModelTest {
             val store = FakeLocalStore()
             val model = VentViewModel(store)
             dispatcher.scheduler.advanceUntilIdle()
-            model.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            model.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             model.onAction(VentAction.RenameEvent("Engineering summit"))
             model.onAction(VentAction.SelectGate("East Door 1"))
-            model.onAction(VentAction.SwitchRole(DemoRole.ATTENDEE))
+            model.onAction(VentAction.SwitchRole(Role.ATTENDEE))
             dispatcher.scheduler.advanceUntilIdle()
             val reopened = VentViewModel(store)
             dispatcher.scheduler.advanceUntilIdle()
@@ -285,7 +285,7 @@ class VentViewModelTest {
             }
             viewModel.onAction(VentAction.Navigate(VentScreen.ORGANIZER))
             assertEquals(VentScreen.SCHEDULE, viewModel.uiState.value.screen)
-            viewModel.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            viewModel.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             viewModel.onAction(VentAction.Navigate(VentScreen.QUESTS))
             assertEquals(VentScreen.QUESTS, viewModel.uiState.value.screen)
         }
@@ -307,7 +307,7 @@ class VentViewModelTest {
         runTest {
             val viewModel = VentViewModel(FakeLocalStore())
             dispatcher.scheduler.advanceUntilIdle()
-            viewModel.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            viewModel.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             val originalRows = viewModel.uiState.value.venueRows.size
 
             viewModel.onAction(VentAction.SetSeatLayout(SeatLayoutMode.CURVED))
@@ -334,7 +334,7 @@ class VentViewModelTest {
         runTest {
             val viewModel = VentViewModel(FakeLocalStore())
             dispatcher.scheduler.advanceUntilIdle()
-            viewModel.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            viewModel.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             viewModel.onAction(VentAction.SelectEditingRow("C"))
             val originalSeatCount =
                 viewModel.uiState.value.venueRows
@@ -360,9 +360,9 @@ class VentViewModelTest {
         runTest {
             val viewModel = VentViewModel(FakeLocalStore())
             dispatcher.scheduler.advanceUntilIdle()
-            viewModel.onAction(VentAction.SwitchRole(DemoRole.ORGANIZER))
+            viewModel.onAction(VentAction.SwitchRole(Role.ORGANIZER))
             viewModel.onAction(VentAction.SetSeatSelectionOpen(false))
-            viewModel.onAction(VentAction.SwitchRole(DemoRole.ATTENDEE))
+            viewModel.onAction(VentAction.SwitchRole(Role.ATTENDEE))
 
             viewModel.onAction(VentAction.SelectSeat("D5"))
             viewModel.onAction(VentAction.ConfirmSeat)

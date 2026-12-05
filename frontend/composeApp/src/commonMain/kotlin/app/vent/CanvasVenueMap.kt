@@ -154,7 +154,7 @@ internal fun CanvasVenueMap(
             val scale = fit * zoom
             val origin = Offset((viewport.width - mapSize.width * scale) / 2, (viewport.height - mapSize.height * scale) / 2) + pan
             LaunchedEffect(locateRequest, ui.session, viewport) {
-                if (locateRequest > 0 && ui.role == DemoRole.ATTENDEE) {
+                if (locateRequest > 0 && ui.role == Role.ATTENDEE) {
                     seats.firstOrNull { it.seat.label == ui.confirmedSeat }?.let { target ->
                         zoom = 3f
                         val locatedScale = fit * zoom
@@ -178,7 +178,7 @@ internal fun CanvasVenueMap(
                         detectTapGestures { point ->
                             nearestMapSeat(seats, (point - origin) / scale, radius / scale)
                                 ?.takeIf {
-                                    ui.role == DemoRole.ORGANIZER ||
+                                    ui.role == Role.ORGANIZER ||
                                         (ui.seatSelectionOpen && it.seat.availability == SeatAvailability.AVAILABLE)
                                 }?.let { onSeatClick(it.seat.label) }
                         }
@@ -214,8 +214,8 @@ internal fun CanvasVenueMap(
                     drawImage(staticLayer, dstSize = IntSize(mapSize.width.roundToInt(), mapSize.height.roundToInt()))
                     seats.forEach { entry ->
                         val seat = entry.seat
-                        val yours = seat.label == ui.confirmedSeat && ui.role == DemoRole.ATTENDEE
-                        val selected = !yours && seat.label == ui.selectedSeat && ui.role == DemoRole.ATTENDEE
+                        val yours = seat.label == ui.confirmedSeat && ui.role == Role.ATTENDEE
+                        val selected = !yours && seat.label == ui.selectedSeat && ui.role == Role.ATTENDEE
                         val blocked = seat.availability == SeatAvailability.BLOCKED
                         val taken = seat.availability == SeatAvailability.BOOKED || seat.availability == SeatAvailability.RESERVED
                         val vip = seat.tier == SeatTier.VIP || seat.type == SeatType.VIP
@@ -305,7 +305,7 @@ internal fun CanvasVenueMap(
             LazyColumn(Modifier.fillMaxWidth().heightIn(max = spacing.touch * 8)) {
                 items(seats, key = { it.seat.label }) { entry ->
                     val seat = entry.seat
-                    val enabled = ui.role == DemoRole.ORGANIZER || (ui.seatSelectionOpen && seat.availability == SeatAvailability.AVAILABLE)
+                    val enabled = ui.role == Role.ORGANIZER || (ui.seatSelectionOpen && seat.availability == SeatAvailability.AVAILABLE)
                     OutlinedButton(
                         {
                             onSeatClick(seat.label)

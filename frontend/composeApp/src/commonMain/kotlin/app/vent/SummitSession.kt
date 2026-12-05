@@ -15,6 +15,9 @@ data class SessionDetails(
     val headerImage: String? = null,
     val day: Int = 1,
     val phase: SessionPhase = SessionPhase.UPCOMING,
+    val hallId: String? = null,
+    val checkInOpen: String = "",
+    val checkInClose: String = "",
 )
 
 internal const val MAX_EVENT_DAYS = 30
@@ -33,6 +36,8 @@ data class QuestDefinition(
     val options: List<String> = emptyList(),
     val correctAnswer: String? = null,
     val phase: QuestPhase = QuestPhase.LIVE,
+    val id: String? = null,
+    val sessionId: String? = null,
 )
 
 @kotlinx.serialization.Serializable

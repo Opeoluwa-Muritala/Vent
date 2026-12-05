@@ -16,13 +16,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalInspectionMode
-import app.vent.composeapp.generated.resources.Res
-import app.vent.composeapp.generated.resources.conference_stage
 import app.vent.ui.theme.VentTheme
 import app.vent.ui.theme.spacing
 import app.vent.ui.theme.success
@@ -36,7 +33,7 @@ internal fun OrganizerOperations(
     dispatch: (VentAction) -> Unit,
     onSignOut: (() -> Unit)? = null,
 ) {
-    if (ui.role != DemoRole.ORGANIZER) return
+    if (ui.role != Role.ORGANIZER) return
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         IconButton({ dispatch(VentAction.Navigate(VentScreen.ORGANIZER)) }) {
             Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to events")
@@ -394,10 +391,9 @@ private fun LiveOperations(
     dispatch: (VentAction) -> Unit,
 ) {
     val space = MaterialTheme.spacing
-    var demo by rememberSaveable { mutableStateOf(false) }
     var create by rememberSaveable { mutableStateOf(false) }
     var ending by rememberSaveable { mutableStateOf<String?>(null) }
-    val poll = ui.questDefinitions.lastOrNull { it.kind == "Poll" && it.phase == QuestPhase.LIVE }
+    val poll = ui.questDefinitions.lastOrNull { it.kind == "Poll" && it.phase == QuestPhase.LIVE && (!ui.liveEventData || it.sessionId == ui.session.name) }
     OpsCard {
         OpsHeading(Icons.Outlined.Tune, ui.sessionDetails[ui.session]?.title ?: ui.session.title)
         Text("${ui.session.room} · ${ui.session.time}", style = MaterialTheme.typography.labelLarge)
@@ -443,28 +439,6 @@ private fun LiveOperations(
                 }
             }
             TextButton({ ending = poll.title }) { Text("End poll", color = MaterialTheme.colorScheme.error) }
-        }
-    }
-    if (!demo) {
-        OutlinedButton({ demo = true }, Modifier.fillMaxWidth()) { Text("Start demo") }
-    } else {
-        OpsCard {
-            Text("Demo mode. Votes are not saved.", style = MaterialTheme.typography.labelLarge)
-            OpsBadge("Demo", emphasized = false)
-            Text("Which engineering priority matters most?", style = MaterialTheme.typography.titleLarge)
-            listOf(
-                "Agentic workflows" to .42f,
-                "On-device models" to .28f,
-                "Zero-trust infrastructure" to .18f,
-                "Developer tooling" to .12f,
-            ).forEach { (label, share) ->
-                Row {
-                    Text(label, Modifier.weight(1f))
-                    Text("${(share * 100).toInt()}%")
-                }
-                LinearProgressIndicator({ share }, Modifier.fillMaxWidth().height(space.xxxl))
-            }
-            Button({ demo = false }, Modifier.fillMaxWidth().height(space.action)) { Text("Stop demo") }
         }
     }
     if (create) {
@@ -583,7 +557,7 @@ private fun SetupOperations(
                 Text(if (ui.eventPublished) "Unpublish event" else "Publish event")
             }
             OutlinedButton({ dispatch(VentAction.Navigate(VentScreen.SCHEDULE)) }, Modifier.fillMaxWidth()) {
-                Text("Preview Attendee Schedule")
+                Text("Open schedule")
             }
             if (onSignOut != null) TextButton(onSignOut, Modifier.fillMaxWidth()) { Text("Sign out") }
         }
@@ -644,6 +618,6 @@ private fun OperationsPreview(
     dark: Boolean = false,
 ) {
     VentTheme(darkTheme = dark) {
-        Surface { OrganizerOperations(screen, VentUiState(role = DemoRole.ORGANIZER), dispatch = {}) }
+        Surface { OrganizerOperations(screen, VentUiState(role = Role.ORGANIZER), dispatch = {}) }
     }
 }

@@ -105,7 +105,7 @@ internal fun EditSessionDialog(
             )
             Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(space.sm)) {
                 speaker.split(",", "&").map(String::trim).filter(String::isNotBlank).forEach { name ->
-                    InputChip(selected = false, onClick = {}, label = { Text(name) })
+                    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) { Text(name, Modifier.padding(space.sm)) }
                 }
             }
             SessionHeaderImage(headerImage, Modifier.fillMaxWidth().height(space.huge * 4))

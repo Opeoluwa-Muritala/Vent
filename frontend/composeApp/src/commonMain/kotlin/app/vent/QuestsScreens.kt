@@ -80,7 +80,7 @@ internal fun RedesignedQuestsScreen(
                 EventQuestManagement(
                     quests = uiState.eventQuests,
                     message = uiState.message,
-                    canEdit = uiState.role == DemoRole.ORGANIZER,
+                    canEdit = uiState.role == Role.ORGANIZER,
                     onCreate = { creatingEventQuest = true },
                     onEdit = { editingEventQuest = it },
                 )
@@ -88,6 +88,11 @@ internal fun RedesignedQuestsScreen(
 
             if (uiState.liveEventData) {
                 Text("Quest progress and rewards are scoped to ${uiState.eventTitle}.", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                if (uiState.role == Role.ATTENDEE) {
+                    QuestsLeftColumn(totalPoints = uiState.recap?.points ?: 0, questDefinitions = uiState.questDefinitions.filter { it.phase == QuestPhase.LIVE },
+                        responses = responses.keys, onOpenQuest = { activeQuestModal = it; selectedOption = null })
+                    OutlinedButton(onOpenWrapped) { Text("Open my Wrapped") }
+                }
             } else if (isExpanded) {
                 // Desktop 2-Column Responsive Grid (.cols)
                 Row(
@@ -104,7 +109,6 @@ internal fun RedesignedQuestsScreen(
                             totalPoints = totalEarned,
                             questDefinitions = uiState.questDefinitions,
                             responses = responses.keys,
-                            showDemoQuests = !uiState.liveEventData,
                             onOpenQuest = { activeQuestModal = it },
                         )
                     }
@@ -130,7 +134,6 @@ internal fun RedesignedQuestsScreen(
                         totalPoints = totalEarned,
                         questDefinitions = uiState.questDefinitions,
                         responses = responses.keys,
-                        showDemoQuests = !uiState.liveEventData,
                         onOpenQuest = { activeQuestModal = it },
                     )
                     QuestsRightColumn(
@@ -162,14 +165,14 @@ internal fun RedesignedQuestsScreen(
                         if (actionPendingApproval) {
                             Surface(shape = VentTagShape, color = colors.live) {
                                 Text(
-                                    text = "Waiting for approval",
+                                    text = "Completion submitted",
                                     color = colors.onLive,
                                     style = MaterialTheme.typography.bodySmall,
                                     modifier = Modifier.padding(horizontal = spacing.sm, vertical = spacing.xs),
                                 )
                             }
                             Text(
-                                "Points are added once an organizer approves it.",
+                                "Your completion is recorded when the request succeeds.",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.onSurfaceVariant,
                             )
@@ -330,7 +333,6 @@ private fun QuestsLeftColumn(
     totalPoints: Int,
     questDefinitions: List<QuestDefinition>,
     responses: Set<String>,
-    showDemoQuests: Boolean,
     onOpenQuest: (QuestDefinition) -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
@@ -372,18 +374,7 @@ private fun QuestsLeftColumn(
     }
 
     // Quest Items
-    val defaultQuests =
-        listOf(
-            QuestDefinition("Meet people", "Action", "Meet someone from another team", 10),
-            QuestDefinition("Pick a priority", "Poll", "Which priority will have the highest impact?", 10),
-            QuestDefinition("Keynote quiz", "Quiz", "What was the core architectural pattern introduced in the keynote?", 10),
-        )
-
-    val questsToDisplay = when {
-        questDefinitions.isNotEmpty() -> questDefinitions
-        showDemoQuests -> defaultQuests
-        else -> emptyList()
-    }
+    val questsToDisplay = questDefinitions
 
     questsToDisplay.forEach { quest ->
         val isCompleted = quest.title in responses
@@ -578,9 +569,9 @@ internal fun RedesignedWrappedScreen(
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
 
-    val attendedCount = if (uiState.isCheckedIn) 1 else 0
+    val attendedCount = uiState.recap?.sessionsAttended ?: if (uiState.isCheckedIn) 1 else 0
     val bookedCount = if (uiState.confirmedSeat.isNotBlank()) 1 else 0
-    val pollsCount = 0
+    val pollsCount = uiState.recap?.pollsAnswered ?: 0
 
     Box(
         modifier =
@@ -634,7 +625,7 @@ internal fun RedesignedWrappedScreen(
 
                     Column {
                         Text(
-                            text = "0",
+                            text = uiState.recap?.points?.toString() ?: "0",
                             style = MaterialTheme.typography.wrappedGiantNumber,
                             color = colors.onHero,
                         )
@@ -663,14 +654,14 @@ internal fun RedesignedWrappedScreen(
                                 Text("Polls answered", style = MaterialTheme.typography.bodyMedium, color = colors.heroMuted)
                             }
                             Column(modifier = Modifier.weight(1f)) {
-                                Text("#–", style = MaterialTheme.typography.headlineLarge, color = colors.onHero)
+                                Text(uiState.recap?.rank?.takeIf { it > 0 }?.let { "#$it" } ?: "Unranked", style = MaterialTheme.typography.headlineLarge, color = colors.onHero)
                                 Text("Leaderboard rank", style = MaterialTheme.typography.bodyMedium, color = colors.heroMuted)
                             }
                         }
                     }
 
                     Text(
-                        text = "Badges earned appear here",
+                        text = uiState.recap?.badges?.joinToString { it.name }?.ifBlank { "No badges earned yet." } ?: "No badges earned yet.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.heroMuted,
                     )

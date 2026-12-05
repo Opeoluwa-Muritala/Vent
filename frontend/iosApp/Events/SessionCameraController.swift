@@ -151,7 +151,7 @@ final class SessionCameraController: UIViewController, AVCaptureMetadataOutputOb
               let code = (objects.first as? AVMetadataMachineReadableCodeObject)?.stringValue,
               code.count <= 4096 else { return }
         let digits = code.count == 6 && code.utf8.allSatisfy { (48...57).contains($0) }
-        let signed = code.split(separator: ".").count == 3 && code.utf8.allSatisfy {
+        let signed = (2...3).contains(code.split(separator: ".").count) && code.utf8.allSatisfy {
             (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46, 95].contains($0)
         }
         guard digits || signed else { return }

@@ -9,11 +9,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import app.vent.composeapp.generated.resources.Res
-import app.vent.composeapp.generated.resources.demo_pass_code
 import app.vent.ui.theme.*
 import io.github.alexzhirkevich.qrose.rememberQrCodePainter
-import org.jetbrains.compose.resources.painterResource
 
 /**
  * 1:1 Pixel-Accurate Implementation of Pass.dc.html
@@ -40,8 +37,10 @@ internal fun RedesignedPassScreen(
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
     val checkedIn = uiState.isCheckedIn
-    val seatLabel = uiState.confirmedSeat.ifBlank { "C4" }
-    val hallName = uiState.sessionDetails[uiState.session]?.room ?: "Main Auditorium A"
+    val passState = LocalAttendeePass.current
+    val retry = LocalPassRetry.current
+    val seatLabel = uiState.confirmedSeat.ifBlank { "Not assigned" }
+    val hallName = uiState.sessionDetails[uiState.session]?.room.orEmpty()
 
     Box(
         modifier =
@@ -119,14 +118,16 @@ internal fun RedesignedPassScreen(
                         border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.outline),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Image(
-                                painter = painterResource(Res.drawable.demo_pass_code),
-                                contentDescription = "Booking QR appears here",
+                            if (passState.loading) CircularProgressIndicator()
+                            passState.error?.let { Text(it, color = colors.error) }
+                            passState.pass?.token?.let { token -> Image(
+                                painter = rememberQrCodePainter(data = token),
+                                contentDescription = "Entry pass QR code",
                                 modifier =
                                     Modifier
                                         .fillMaxSize()
                                         .padding(spacing.md),
-                            )
+                            ) }
                         }
                     }
 
@@ -186,6 +187,7 @@ internal fun RedesignedPassScreen(
                         .fillMaxWidth()
                         .heightIn(min = spacing.buttonMinHeight),
                 shape = VentButtonShape,
+                enabled = uiState.confirmedSeat.isNotBlank(),
                 border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.primary),
             ) {
                 Text(
@@ -194,6 +196,7 @@ internal fun RedesignedPassScreen(
                     style = MaterialTheme.typography.labelLarge,
                 )
             }
+            if (passState.error != null) TextButton(retry) { Text("Retry pass") }
         }
     }
 }
@@ -204,16 +207,9 @@ internal fun SummitPassCard(
     attendeeName: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    demo: Boolean = false,
     token: String? = null,
 ) {
     val spacing = MaterialTheme.spacing
-    val qrPainter =
-        if (demo || token.isNullOrBlank()) {
-            painterResource(Res.drawable.demo_pass_code)
-        } else {
-            rememberQrCodePainter(data = token)
-        }
     Surface(
         modifier = modifier,
         shape = VentCardShape,
@@ -225,11 +221,12 @@ internal fun SummitPassCard(
         ) {
             Text(eventTitle, style = MaterialTheme.typography.titleMedium)
             Text(attendeeName, style = MaterialTheme.typography.titleLarge)
-            Image(
-                painter = qrPainter,
+            if (!token.isNullOrBlank()) Image(
+                painter = rememberQrCodePainter(data = token),
                 contentDescription = "Entry pass QR code",
                 modifier = Modifier.size(if (compact) spacing.sidebarWidth / 2 else spacing.sidebarWidth - spacing.huge),
             )
+            else Text("Pass code is available after the pass is issued.")
         }
     }
 }

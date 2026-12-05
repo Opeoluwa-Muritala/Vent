@@ -20,8 +20,8 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 
-@Entity(tableName = "demo_state")
-internal data class DemoStateEntity(
+@Entity(tableName = "app_state")
+internal data class AppStateEntity(
     @PrimaryKey val id: Int = SINGLETON_ID,
     val confirmedSeat: String,
     val checkedIn: Boolean,
@@ -34,24 +34,24 @@ internal data class DemoStateEntity(
 }
 
 @Dao
-internal interface DemoStateDao {
-    @Query("SELECT * FROM demo_state WHERE id = 1 LIMIT 1")
-    fun observe(): Flow<DemoStateEntity?>
+internal interface AppStateDao {
+    @Query("SELECT * FROM app_state WHERE id = 1 LIMIT 1")
+    fun observe(): Flow<AppStateEntity?>
 
-    @Query("SELECT * FROM demo_state WHERE id = 1 LIMIT 1")
-    suspend fun load(): DemoStateEntity?
+    @Query("SELECT * FROM app_state WHERE id = 1 LIMIT 1")
+    suspend fun load(): AppStateEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun save(state: DemoStateEntity)
+    suspend fun save(state: AppStateEntity)
 }
 
-@Database(entities = [DemoStateEntity::class], version = 2, exportSchema = false)
+@Database(entities = [AppStateEntity::class], version = 3, exportSchema = false)
 internal abstract class VentDatabase : RoomDatabase() {
-    abstract fun demoStateDao(): DemoStateDao
+    abstract fun appStateDao(): AppStateDao
 }
 
 private class RoomVentLocalStore(
-    private val dao: DemoStateDao,
+    private val dao: AppStateDao,
 ) : VentLocalStore {
     override fun changes(): Flow<VentLocalState> =
         dao.observe().filterNotNull().map {
@@ -65,7 +65,7 @@ private class RoomVentLocalStore(
 
     override suspend fun save(state: VentLocalState) {
         dao.save(
-            DemoStateEntity(
+            AppStateEntity(
                 confirmedSeat = state.confirmedSeat,
                 checkedIn = state.checkedIn,
                 organizerMode = state.organizerMode,
@@ -81,7 +81,7 @@ actual fun rememberVentLocalStore(account: String): VentLocalStore {
     return remember(context, account) {
         val name =
             if (account.isEmpty()) {
-                "vent-demo.db"
+                "vent.db"
             } else {
                 "vent-account-${java.util.UUID.nameUUIDFromBytes(
                     account.encodeToByteArray(),
@@ -96,7 +96,12 @@ actual fun rememberVentLocalStore(account: String): VentLocalStore {
                             db.execSQL("ALTER TABLE demo_state ADD COLUMN settings TEXT NOT NULL DEFAULT '{}'")
                         }
                     },
+                    object : Migration(2, 3) {
+                        override fun migrate(db: SupportSQLiteDatabase) {
+                            db.execSQL("ALTER TABLE demo_state RENAME TO app_state")
+                        }
+                    },
                 ).build()
-        RoomVentLocalStore(database.demoStateDao())
+        RoomVentLocalStore(database.appStateDao())
     }
 }

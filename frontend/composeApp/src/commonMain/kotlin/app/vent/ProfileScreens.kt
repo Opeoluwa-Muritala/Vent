@@ -11,7 +11,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import app.vent.ui.theme.*
 
 /**
@@ -47,6 +46,8 @@ internal fun RedesignedProfileScreen(
     val colors = MaterialTheme.colorScheme
 
     var showingNotifications by rememberSaveable { mutableStateOf(false) }
+    var showingActivity by rememberSaveable { mutableStateOf(false) }
+    val requestNotifications = rememberReminderPermissionRequest()
     var shareBadge by rememberSaveable { mutableStateOf("Peer exchange" in uiState.preferences) }
     var showLeaderboard by rememberSaveable { mutableStateOf("Leaderboard visibility" in uiState.preferences) }
     var sessionReminders by rememberSaveable { mutableStateOf("Session reminders" in uiState.preferences) }
@@ -97,7 +98,7 @@ internal fun RedesignedProfileScreen(
                         color = colors.onBackground,
                     )
                     Text(
-                        text = "TechCon Summit 2025",
+                        text = uiState.eventTitle,
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.onSurfaceVariant,
                     )
@@ -131,7 +132,7 @@ internal fun RedesignedProfileScreen(
                         }
 
                         OutlinedButton(
-                            onClick = { /* device notification request */ },
+                            onClick = requestNotifications,
                             modifier = Modifier.fillMaxWidth().heightIn(min = spacing.buttonMinHeight),
                             shape = VentButtonShape,
                             border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.primary),
@@ -191,6 +192,7 @@ internal fun RedesignedProfileScreen(
                     ) {
                         ProfileRightActions(
                             onOpenNotifications = { showingNotifications = true },
+                            onOpenActivity = { showingActivity = true },
                             onSignOut = onSignOut,
                         )
                     }
@@ -218,12 +220,21 @@ internal fun RedesignedProfileScreen(
 
                     ProfileRightActions(
                         onOpenNotifications = { showingNotifications = true },
+                        onOpenActivity = { showingActivity = true },
                         onSignOut = onSignOut,
                     )
                 }
             }
         }
     }
+    if (showingActivity) AlertDialog(onDismissRequest = { showingActivity = false }, title = { Text("Activity log") },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+            val attended = uiState.checkIns.filterValues { email in it }.keys
+            if (attended.isEmpty() && uiState.sessionRatings.isEmpty() && uiState.reminders.isEmpty()) Text("No activity recorded on this device.")
+            attended.forEach { Text("Checked in: ${uiState.sessionDetails[it]?.title.orEmpty()}") }
+            uiState.sessionRatings.forEach { (session, rating) -> Text("Rated ${uiState.sessionDetails[session]?.title.orEmpty()}: $rating/5") }
+            uiState.reminders.forEach { (session, time) -> Text("Reminder: ${uiState.sessionDetails[session]?.title.orEmpty()} · ${reminderTimeLabel(time)}") }
+        } }, confirmButton = { TextButton({ showingActivity = false }) { Text("Done") } })
 }
 
 @Composable
@@ -289,6 +300,7 @@ private fun ProfilePreferencesCard(
 @Composable
 private fun ProfileRightActions(
     onOpenNotifications: () -> Unit,
+    onOpenActivity: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
@@ -315,7 +327,7 @@ private fun ProfileRightActions(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { /* Activity log */ }
+                    .minimumInteractiveComponentSize().clickable(onClick = onOpenActivity)
                     .padding(vertical = spacing.md),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

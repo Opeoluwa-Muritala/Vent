@@ -32,7 +32,7 @@ internal fun ProvideAttendeePass(
     var state by remember(event?.id) { mutableStateOf(PassState()) }
     var attempt by remember(event?.id) { mutableStateOf(0) }
     LaunchedEffect(api, event?.id, attempt) {
-        if (event == null) return@LaunchedEffect
+        if (event == null || event.role == "STAFF") return@LaunchedEffect
         while (true) {
             state = state.copy(loading = state.pass == null, error = null)
             try {

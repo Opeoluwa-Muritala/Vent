@@ -182,6 +182,7 @@ fun VentApp(
                     api = api,
                     eventId = authState.selectedEvent?.id.orEmpty(),
                     initialEvent = authState.selectedEvent,
+                    startAsStaff = authState.selectedEvent?.role == "STAFF",
                 )
             }
         LaunchedEffect(ventViewModel) {
@@ -190,6 +191,7 @@ fun VentApp(
                 try {
                     authViewModel.refreshSelectedMembership()
                     ventViewModel.syncPreferences()
+                    ventViewModel.refreshLiveData()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: Exception) {
@@ -199,6 +201,19 @@ fun VentApp(
             }
         }
         val uiState by ventViewModel.uiState.collectAsState()
+        LaunchedEffect(ventViewModel, uiState.screen, uiState.session, uiState.role) {
+            if (uiState.role == Role.STAFF || uiState.screen !in setOf(VentScreen.CONTROLS, VentScreen.EVENT, VentScreen.PROJECTOR, VentScreen.SETUP)) return@LaunchedEffect
+            while (true) {
+                try {
+                    ventViewModel.refreshVisiblePollResults()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    // Keep the last confirmed results and retry on the next tick.
+                }
+                delay(1_000)
+            }
+        }
         val onAction = ventViewModel::onAction
         val attendeeItems =
             listOf(
@@ -214,9 +229,9 @@ fun VentApp(
                 NavItem(VentScreen.QUESTS, "Quests", Icons.Outlined.EmojiEvents, Icons.Filled.EmojiEvents),
                 NavItem(VentScreen.SETUP, "Setup", Icons.Outlined.Settings, Icons.Filled.Settings),
             )
-        val items = if (uiState.role == DemoRole.ATTENDEE) attendeeItems else organizerItems
+        val items = if (uiState.role == Role.ATTENDEE) attendeeItems else organizerItems
         val inOperations =
-            uiState.role == DemoRole.ORGANIZER &&
+            uiState.role == Role.ORGANIZER &&
                 uiState.screen in setOf(VentScreen.DOOR, VentScreen.OCCUPANCY, VentScreen.CONTROLS)
         VentTheme(
             accent =
@@ -227,6 +242,16 @@ fun VentApp(
         ) {
             CompositionLocalProvider(LocalEventSwitcher provides authViewModel::showEventPicker) {
                 ProvideAttendeePass(api, authState.selectedEvent) {
+                    if (uiState.role == Role.STAFF) {
+                        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                TextButton(authViewModel::showEventPicker) { Text("Switch event") }
+                                TextButton(authViewModel::signOut) { Text("Sign out") }
+                            }
+                            RedesignedDoorCheckInScreen(uiState, onAction)
+                        }
+                        return@ProvideAttendeePass
+                    }
                     val windowSizeClass = currentWindowAdaptiveInfoV2().windowSizeClass
                     val mediumWidth = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_MEDIUM_LOWER_BOUND)
                     val expandedWidth = windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)
@@ -269,7 +294,12 @@ fun VentApp(
                                         .fillMaxWidth()
                                         .widthIn(max = MaterialTheme.spacing.contentMax),
                                 ) {
-                                    VentSurface(uiState, onAction, expanded, authState.email, authViewModel::signOut)
+                                    Column(Modifier.fillMaxSize()) {
+                                        if (uiState.operationBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                                        uiState.operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(MaterialTheme.spacing.md)) }
+                                        uiState.message?.let { Text(it, modifier = Modifier.padding(MaterialTheme.spacing.md)) }
+                                        Box(Modifier.weight(1f)) { VentSurface(uiState, onAction, expanded, authState.email, authViewModel::signOut) }
+                                    }
                                 }
                             }
                         }
@@ -334,14 +364,14 @@ fun VentApp(
                 entryProvider {
                     entry<EventRoute> { EventHome(uiState, onAction, expanded) }
                     entry<ScheduleRoute> {
-                        if (uiState.role == DemoRole.ORGANIZER) {
+                        if (uiState.role == Role.ORGANIZER) {
                             RedesignedOrgScheduleScreen(uiState, onAction)
                         } else {
                             SessionsHome(uiState, onAction)
                         }
                     }
                     entry<SeatRoute> {
-                        if (uiState.role == DemoRole.ORGANIZER) {
+                        if (uiState.role == Role.ORGANIZER) {
                             RedesignedOrganizerSeatingScreen(uiState, onAction)
                         } else {
                             RedesignedDirectionsScreen(uiState) { onAction(VentAction.Navigate(VentScreen.PROFILE)) }
@@ -353,7 +383,7 @@ fun VentApp(
                         }
                     }
                     entry<ProfileRoute> {
-                        if (uiState.role == DemoRole.ORGANIZER) {
+                        if (uiState.role == Role.ORGANIZER) {
                             OrganizerOperations(VentScreen.SETUP, uiState, onAction, onSignOut)
                         } else {
                             RedesignedPassScreen(
@@ -368,7 +398,7 @@ fun VentApp(
                     entry<PeopleRoute> { RedesignedAttendeesScreen(uiState, onAction) }
                     entry<ScannerRoute> { ScanEntry(uiState, onAction) }
                     entry<WrappedRoute> {
-                        if (uiState.role == DemoRole.ORGANIZER) {
+                        if (uiState.role == Role.ORGANIZER) {
                             RedesignedProfileScreen(uiState, email, onSignOut) { preferences ->
                                 (uiState.preferences - preferences).forEach { onAction(VentAction.TogglePreference(it)) }
                                 (preferences - uiState.preferences).forEach { onAction(VentAction.TogglePreference(it)) }

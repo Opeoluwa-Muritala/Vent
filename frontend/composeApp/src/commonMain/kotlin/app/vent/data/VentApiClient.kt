@@ -24,6 +24,21 @@ class SignInCodeRejected(
 ) : RuntimeException()
 
 interface VentApi {
+    suspend fun sessionPolls(sessionId: String): List<PollDto> = error("Polls are unavailable")
+    suspend fun createPoll(sessionId: String, request: CreatePollRequest): PollDto = error("Poll creation is unavailable")
+    suspend fun setPollStatus(pollId: String, status: String): Unit = error("Poll control is unavailable")
+    suspend fun answerPoll(pollId: String, option: Int): Unit = error("Voting is unavailable")
+    suspend fun pollResults(pollId: String): PollResultsDto = error("Poll results are unavailable")
+    suspend fun occupancy(eventId: String): List<OccupancyDto> = error("Occupancy is unavailable")
+    suspend fun eventHalls(eventId: String): List<HallDto> = error("Hall listing is unavailable")
+    suspend fun hallDraft(hallId: String): HallDto = hall(hallId)
+    suspend fun saveHallLayout(hallId: String, request: SaveHallLayoutRequest, draft: Boolean): Unit = error("Layout saving is unavailable")
+    suspend fun previewAssignments(sessionId: String, request: AssignmentPreviewRequest): AssignmentPreviewDto = error("Assignment preview is unavailable")
+    suspend fun commitAssignments(sessionId: String, request: AssignmentCommitRequest): Unit = error("Assignment saving is unavailable")
+    suspend fun sessionAttendees(sessionId: String): List<SessionAttendeeDto> = error("Session attendees are unavailable")
+    suspend fun staffCheckIn(sessionId: String, request: StaffCheckInRequest): CheckInResponse = error("Staff check-in is unavailable")
+    suspend fun setSessionPhase(sessionId: String, phase: String): SessionDto = error("Session control is unavailable")
+    suspend fun generateWrapped(eventId: String): Unit = error("Recap generation is unavailable")
     suspend fun requestOrganizerOtp(email: String): OtpRequestResponse = requestOtp(email)
 
     suspend fun createEvent(request: CreateEventRequest): EventDto = error("Event creation is unavailable")
@@ -119,6 +134,42 @@ class VentApiClient(
             }
         },
 ) : VentApi {
+    override suspend fun sessionPolls(sessionId: String): List<PollDto> = authorizedGet("/api/v1/sessions/$sessionId/polls")
+    override suspend fun createPoll(sessionId: String, request: CreatePollRequest): PollDto = authorizedPost("/api/v1/sessions/$sessionId/polls", request).body()
+    override suspend fun setPollStatus(pollId: String, status: String) { authorizedPost("/api/v1/polls/$pollId/status", mapOf("status" to status)) }
+    override suspend fun answerPoll(pollId: String, option: Int) { authorizedPost("/api/v1/polls/$pollId/answer", PollAnswerRequest(option)) }
+    override suspend fun pollResults(pollId: String): PollResultsDto = authorizedGet("/api/v1/polls/$pollId/results")
+    override suspend fun occupancy(eventId: String): List<OccupancyDto> = authorizedGet("/api/v1/events/$eventId/occupancy")
+    override suspend fun eventHalls(eventId: String): List<HallDto> = authorizedGet("/api/v1/events/$eventId/halls")
+    override suspend fun hallDraft(hallId: String): HallDto = authorizedGet("/api/v1/halls/$hallId/draft")
+    override suspend fun saveHallLayout(hallId: String, request: SaveHallLayoutRequest, draft: Boolean) {
+        authorizedPost("/api/v1/halls/$hallId/${if (draft) "draft" else "layout"}", request)
+    }
+    override suspend fun previewAssignments(sessionId: String, request: AssignmentPreviewRequest): AssignmentPreviewDto =
+        authorizedPost("/api/v1/sessions/$sessionId/assignments/preview", request).body()
+    override suspend fun commitAssignments(sessionId: String, request: AssignmentCommitRequest) {
+        authorizedPost("/api/v1/sessions/$sessionId/assignments/commit", request)
+    }
+    override suspend fun sessionAttendees(sessionId: String): List<SessionAttendeeDto> = authorizedGet("/api/v1/sessions/$sessionId/attendees")
+    override suspend fun staffCheckIn(sessionId: String, request: StaffCheckInRequest): CheckInResponse =
+        authorizedPost("/api/v1/sessions/$sessionId/checkin/staff", request).body()
+    override suspend fun setSessionPhase(sessionId: String, phase: String): SessionDto =
+        authorizedPost("/api/v1/sessions/$sessionId/phase", SessionPhaseRequest(phase)).body()
+    override suspend fun generateWrapped(eventId: String) {
+        authorizedPost("/api/v1/events/$eventId/wrapped/generate", emptyMap<String, String>())
+    }
+
+    private suspend inline fun <reified T> authorizedPost(path: String, payload: T): HttpResponse {
+        val response = withSession { accessToken ->
+            client.post("$baseUrl$path") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+        }
+        check(response.status.isSuccess()) { "Operation failed (${response.status.value}). Check access, session times and connection, then retry." }
+        return response
+    }
     override suspend fun requestOrganizerOtp(email: String): OtpRequestResponse =
         client
             .post("$baseUrl/api/v1/auth/otp/request") {
@@ -370,12 +421,7 @@ class VentApiClient(
         sessionId: String,
         request: CheckInRequest,
     ): CheckInResponse =
-        client
-            .post("$baseUrl/api/v1/sessions/$sessionId/checkin") {
-                token()?.let(::bearerAuth)
-                contentType(ContentType.Application.Json)
-                setBody(request)
-            }.body()
+        authorizedPost("/api/v1/sessions/$sessionId/checkin", request).body()
 
     override suspend fun quests(eventId: String): List<QuestDto> = authorizedGet("/api/v1/events/$eventId/quests")
 

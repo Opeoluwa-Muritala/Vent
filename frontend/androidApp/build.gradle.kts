@@ -16,7 +16,7 @@ android {
         targetSdk = 37
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 1
-        versionName = "1.0.0-demo"
+        versionName = "1.0.0"
     }
 
     packaging {

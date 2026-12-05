@@ -111,11 +111,11 @@ data class EventMembershipDto(
     val role: String,
 )
 
-@Serializable data class EventAttendeeDto(val id: String, val name: String, val email: String)
+@Serializable data class EventAttendeeDto(val id: String, val name: String, val email: String, val group: String = "", val needsAccessible: Boolean = false)
 
 @Serializable data class ImportEventAttendeesRequest(val attendees: List<ImportEventAttendee>)
 
-@Serializable data class ImportEventAttendee(val name: String, val email: String)
+@Serializable data class ImportEventAttendee(val name: String, val email: String, val group: String = "", val needsAccessible: Boolean = false)
 
 @Serializable data class UpdateSeedRequest(
     val seedArgb: String,
@@ -128,6 +128,7 @@ data class EventMembershipDto(
     val height: Double,
     val seats: List<SeatDto>,
     val elements: List<HallElementDto>,
+    val layoutPublished: Boolean = false,
 )
 
 @Serializable data class CreateHallRequest(
@@ -174,7 +175,13 @@ data class EventMembershipDto(
     val endsAt: String,
     val checkInOpensAt: String,
     val checkInClosesAt: String,
+    val phase: String = "UPCOMING",
+    val speaker: String = "",
 )
+
+@Serializable data class SessionPhaseRequest(val phase: String)
+@Serializable data class StaffCheckInRequest(val token: String? = null, val attendeeId: String? = null)
+@Serializable data class SessionAttendeeDto(val attendeeId: String, val seatLabel: String, val checkedIn: Boolean)
 
 @Serializable data class CreateSessionRequest(
     val eventId: String,
@@ -184,6 +191,7 @@ data class EventMembershipDto(
     val endsAt: String,
     val checkInOpensAt: String,
     val checkInClosesAt: String,
+    val speaker: String = "",
 )
 
 @Serializable data class SeatSnapshotDto(

@@ -6,7 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.FactCheck
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.*
@@ -112,77 +111,40 @@ private class ExpiredViewModel : PanelModel()
     ui: VentUiState,
     dispatch: (VentAction) -> Unit,
 ) {
-    val model = viewModel(key = "scanner-input") { PanelModel() }
-    val state by model.uiState.collectAsState()
-
-    fun submit(code: String) {
-        val result =
-            when (code) {
-                ui.session.passcode -> if (ui.isCheckedIn) VentScreen.DUPLICATE else VentScreen.CONFIRMED
-                "093000" -> VentScreen.EXPIRED
-                else -> VentScreen.WRONG
-            }
-        if (result == VentScreen.CONFIRMED) dispatch(VentAction.CheckIn)
-        model.onIntent(PanelIntent.Choose(""))
-        model.onIntent(PanelIntent.Edit(""))
-        dispatch(VentAction.Navigate(result))
-    }
-    val spacing = MaterialTheme.spacing
-    Box(Modifier.fillMaxSize()) {
-        if (state.choice != "manual") {
-            CheckInCamera(
-                Modifier.fillMaxSize(),
-                ::submit,
-                onClose = { dispatch(VentAction.Navigate(VentScreen.SCHEDULE)) },
-                onManual = { model.onIntent(PanelIntent.Choose("manual")) },
-            )
-        }
-        Surface(
-            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(spacing.lg),
-            shape = MaterialTheme.shapes.large,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = .9f),
-        ) {
-            Column(Modifier.padding(spacing.sm)) {
-                TextButton({ dispatch(VentAction.Navigate(VentScreen.SCHEDULE)) }) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, null)
-                    Text("Back")
-                }
-                Text("Point at the session QR code.", style = MaterialTheme.typography.bodyLarge)
-                Text(ui.sessionDetails[ui.session]?.title ?: ui.session.title, style = MaterialTheme.typography.labelLarge)
+    val space = MaterialTheme.spacing
+    var manual by rememberSaveable { mutableStateOf(false) }
+    var input by remember { mutableStateOf("") }
+    var attempt by remember { mutableStateOf(0) }
+    var received by remember(attempt) { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(space.lg), verticalArrangement = Arrangement.spacedBy(space.md)) {
+        TextButton({ dispatch(VentAction.Navigate(VentScreen.SCHEDULE)) }) { Text("Back to schedule") }
+        Text("Scan the session QR code", style = MaterialTheme.typography.titleLarge)
+        if (!received && !manual && !ui.operationBusy && ui.operationError == null) {
+            key(attempt) {
+                CheckInCamera(Modifier.fillMaxWidth().weight(1f), onCode = {
+                    received = true
+                    dispatch(VentAction.SubmitCheckIn(it))
+                }, onClose = { dispatch(VentAction.Navigate(VentScreen.SCHEDULE)) }, onManual = { manual = true })
             }
         }
-        Surface(
-            Modifier.align(Alignment.BottomEnd).safeDrawingPadding().padding(spacing.lg),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        ) {
-            TextButton(
-                { model.onIntent(PanelIntent.Choose("manual")) },
-                Modifier.heightIn(min = spacing.touch),
-            ) { Text("Enter code instead") }
-        }
+        if (ui.operationBusy) { CircularProgressIndicator(); Text("Checking in?") }
+        ui.operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+        if (received || ui.operationError != null) Button({
+            dispatch(VentAction.ResetScan)
+            attempt++
+            received = false
+        }, enabled = !ui.operationBusy) { Text("Try again") }
+        OutlinedButton({ manual = true }, enabled = !ui.operationBusy) { Text("Enter session code") }
     }
-    if (state.choice == "manual") {
-        AlertDialog(
-            onDismissRequest = { model.onIntent(PanelIntent.Choose("")) },
-            title = { Text("Enter session code") },
-            text = {
-                OutlinedTextField(
-                    state.input,
-                    { model.onIntent(PanelIntent.Edit(it.filter(Char::isDigit).take(6))) },
-                    singleLine = true,
-                    label = { Text("6-digit code") },
-                    keyboardOptions =
-                        androidx.compose.foundation.text.KeyboardOptions(
-                            keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword,
-                        ),
-                    supportingText = { Text("Ask staff for the session code. Enter the six-digit code.") },
-                )
-            },
-            confirmButton = { Button({ submit(state.input) }, enabled = state.input.length == 6) { Text("Check in") } },
-            dismissButton = { TextButton({ model.onIntent(PanelIntent.Choose("")) }) { Text("Cancel") } },
-        )
-    }
+    if (manual) AlertDialog(onDismissRequest = { manual = false }, title = { Text("Enter signed session code") },
+        text = { OutlinedTextField(input, { input = it.take(4096) }, label = { Text("Session code") }) },
+        confirmButton = { Button({
+            manual = false
+            received = true
+            dispatch(VentAction.SubmitCheckIn(input.trim()))
+            input = ""
+        }, enabled = input.isNotBlank() && !ui.operationBusy) { Text("Check in") } },
+        dismissButton = { TextButton({ manual = false }) { Text("Cancel") } })
 }
 
 @Composable internal fun SummitScreen(
@@ -197,7 +159,7 @@ private class ExpiredViewModel : PanelModel()
     val space = MaterialTheme.spacing
 
     fun go(target: VentScreen) = dispatch(VentAction.Navigate(target))
-    val showQuestAction = screen == VentScreen.QUESTS && ui.role == DemoRole.ORGANIZER
+    val showQuestAction = screen == VentScreen.QUESTS && ui.role == Role.ORGANIZER
     var createQuest by rememberSaveable { mutableStateOf(false) }
     val title =
         staffScreens[screen] ?: when (screen) {
@@ -218,7 +180,7 @@ private class ExpiredViewModel : PanelModel()
                 verticalArrangement = Arrangement.spacedBy(space.md),
             ) {
                 if (screen in staffScreens) {
-                    Text("Live operations · Demo console", style = MaterialTheme.typography.labelLarge)
+                    Text("Live operations", style = MaterialTheme.typography.labelLarge)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(space.sm)) {
                         staffScreens.filterKeys { it != VentScreen.DOOR }.forEach { (destination, label) ->
                             FilterChip(screen == destination, { go(destination) }, { Text(label) })
@@ -244,7 +206,7 @@ private class ExpiredViewModel : PanelModel()
                                 "The AI-Native Enterprise Architecture",
                                 "10:00–11:15 AM · Auditorium A · Seat " + ui.confirmedSeat,
                             )
-                            if (ui.role == DemoRole.ATTENDEE) {
+                            if (ui.role == Role.ATTENDEE) {
                                 Button({ go(VentScreen.SCANNER) }) { Text("Open check-in") }
                             }
                             Text("Upcoming today", style = MaterialTheme.typography.titleLarge)
@@ -257,7 +219,7 @@ private class ExpiredViewModel : PanelModel()
                     VentScreen.QUESTS -> {
                         var activeQuest by rememberSaveable { mutableStateOf<String?>(null) }
                         val responses = ui.questResponses[email].orEmpty()
-                        if (ui.role == DemoRole.ATTENDEE) {
+                        if (ui.role == Role.ATTENDEE) {
                             val earned = ui.questDefinitions.filter { it.title in responses }.sumOf { it.points }
                             OutlinedCard(Modifier.fillMaxWidth()) {
                                 Text("$earned points", Modifier.padding(space.xxl), style = MaterialTheme.typography.displaySmall)
@@ -267,7 +229,7 @@ private class ExpiredViewModel : PanelModel()
                             Icon(Icons.Outlined.EmojiEvents, null, Modifier.size(space.heroIcon).align(Alignment.CenterHorizontally))
                             Text("No quests yet", style = MaterialTheme.typography.headlineSmall)
                             Text("Quests give attendees points for actions, polls, and quizzes.")
-                            if (ui.role == DemoRole.ORGANIZER) {
+                            if (ui.role == Role.ORGANIZER) {
                                 Button(
                                     { createQuest = true },
                                     Modifier.fillMaxWidth().height(space.action),
@@ -275,7 +237,7 @@ private class ExpiredViewModel : PanelModel()
                             }
                         }
                         ui.customQuests.forEach { Summary("Conference quest", it, "Available") }
-                        ui.questDefinitions.filter { ui.role == DemoRole.ORGANIZER || it.phase != QuestPhase.DRAFT }.forEach { quest ->
+                        ui.questDefinitions.filter { ui.role == Role.ORGANIZER || it.phase != QuestPhase.DRAFT }.forEach { quest ->
                             Card(
                                 Modifier
                                     .fillMaxWidth()
@@ -291,11 +253,11 @@ private class ExpiredViewModel : PanelModel()
                                             Icon(Icons.Outlined.CheckCircle, null, tint = MaterialTheme.colorScheme.success)
                                             Text("Claimed +${quest.points}", color = MaterialTheme.colorScheme.success)
                                         }
-                                    } else if (ui.role == DemoRole.ATTENDEE && quest.phase == QuestPhase.ENDED) {
+                                    } else if (ui.role == Role.ATTENDEE && quest.phase == QuestPhase.ENDED) {
                                         Text("Ended")
-                                    } else if (ui.role == DemoRole.ATTENDEE && activeQuest != quest.title) {
+                                    } else if (ui.role == Role.ATTENDEE && activeQuest != quest.title) {
                                         OutlinedButton({ activeQuest = quest.title }) { Text("Start") }
-                                    } else if (ui.role == DemoRole.ATTENDEE) {
+                                    } else if (ui.role == Role.ATTENDEE) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(Icons.Outlined.Schedule, null, tint = MaterialTheme.colorScheme.tertiary)
                                             Text("In progress", color = MaterialTheme.colorScheme.tertiary)
@@ -431,7 +393,6 @@ private class ExpiredViewModel : PanelModel()
                                             passState.pass?.eventTitle ?: ui.eventTitle,
                                             passState.pass?.attendeeName ?: email,
                                             Modifier.fillMaxWidth(),
-                                            demo = email == "guest@vent.invalid",
                                             token = passState.pass?.token,
                                         )
                                         if (passState.loading) {

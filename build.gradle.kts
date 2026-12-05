@@ -11,5 +11,5 @@ plugins {
 }
 allprojects {
     group = "app.vent"
-    version = "1.0.0-demo"
+    version = "1.0.0"
 }

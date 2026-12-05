@@ -52,7 +52,7 @@ internal fun SeatSelectionScreen(
     uiState: VentUiState,
     onAction: (VentAction) -> Unit,
 ) {
-    if (uiState.role == DemoRole.ORGANIZER) {
+    if (uiState.role == Role.ORGANIZER) {
         BoxWithConstraints(Modifier.fillMaxSize()) {
             val height = maxHeight
             androidx.compose.material3.BottomSheetScaffold(
@@ -71,7 +71,7 @@ internal fun SeatSelectionScreen(
         return
     }
     Page("Your seat") {
-        if (uiState.role == DemoRole.ATTENDEE) {
+        if (uiState.role == Role.ATTENDEE) {
             ListItem(
                 headlineContent = { Text(uiState.session.title) },
                 supportingContent = { Text(uiState.session.room + " · " + uiState.confirmedSeat.ifBlank { "Select a seat" }) },
@@ -146,7 +146,7 @@ private fun SeatMapPane(
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    if (uiState.role == DemoRole.ORGANIZER) {
+                    if (uiState.role == Role.ORGANIZER) {
                         "${uiState.venueRows.sumOf { it.seats.size }} seats · ${uiState.seatLayoutMode.name.lowercase()} layout"
                     } else {
                         uiState.confirmedSeat.ifBlank { "No seat selected" }
@@ -160,16 +160,16 @@ private fun SeatMapPane(
             }) {
                 Icon(Icons.Outlined.MyLocation, contentDescription = null)
                 Spacer(Modifier.width(MaterialTheme.spacing.sm))
-                Text(if (uiState.role == DemoRole.ORGANIZER) "Fit map" else "Find my seat")
+                Text(if (uiState.role == Role.ORGANIZER) "Fit map" else "Find my seat")
             }
         }
         CanvasVenueMap(
             ui = uiState,
             locateRequest = locateRequest,
             onSeatClick = { label ->
-                if (uiState.role == DemoRole.ATTENDEE) selectionSheet = true
+                if (uiState.role == Role.ATTENDEE) selectionSheet = true
                 onAction(
-                    if (uiState.role == DemoRole.ORGANIZER) {
+                    if (uiState.role == Role.ORGANIZER) {
                         VentAction.ApplySeatEdit(label)
                     } else {
                         VentAction.SelectSeat(label)
@@ -178,9 +178,9 @@ private fun SeatMapPane(
             },
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
-        if (uiState.role == DemoRole.ATTENDEE) SeatLegend()
+        if (uiState.role == Role.ATTENDEE) SeatLegend()
     }
-    if (selectionSheet && uiState.role == DemoRole.ATTENDEE) {
+    if (selectionSheet && uiState.role == Role.ATTENDEE) {
         androidx.compose.material3.ModalBottomSheet(
             onDismissRequest = { selectionSheet = false },
         ) {
@@ -231,7 +231,7 @@ private fun SeatDetails(
             Modifier.verticalScroll(rememberScrollState()).padding(MaterialTheme.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.md),
         ) {
-            if (uiState.role == DemoRole.ORGANIZER) {
+            if (uiState.role == Role.ORGANIZER) {
                 OrganizerSeatControls(uiState, onAction)
             } else {
                 Text(uiState.selectedSeat.ifBlank { "Choose a seat" }, style = MaterialTheme.typography.titleLarge)
@@ -282,7 +282,7 @@ private fun OrganizerSeatControls(
         if (uiState.layoutPublication == LayoutPublication.PUBLISHED) "Live: layout published" else "Draft: not published yet",
         style = MaterialTheme.typography.labelLarge,
     )
-    VentPillTabs(listOf("Seats", "Rows", "Publish"), tab) { tab = it }
+    VentPillTabs(listOf("Seats", "Rows", "Assign and publish"), tab) { tab = it }
     when (tab) {
         0 -> {
             Text("Seat type and availability", style = MaterialTheme.typography.titleMedium)
@@ -310,6 +310,7 @@ private fun OrganizerSeatControls(
                     )
                 }
             }
+            OutlinedButton({ onAction(VentAction.AddSeatRow) }, enabled = uiState.venueRows.size < MAX_VENUE_ROWS && !uiState.operationBusy) { Text("Add row") }
             row?.let {
                 val index = uiState.venueRows.indexOf(row)
                 val protected = assigned.values.toSet() + uiState.confirmedSeat
@@ -343,7 +344,6 @@ private fun OrganizerSeatControls(
                 }
                 if (index == 0) Text("Row ${row.label} is at the top.", style = MaterialTheme.typography.labelLarge)
                 OutlinedButton({ onAction(VentAction.ToggleEditingRowTier) }) { Text("Change row type") }
-                OutlinedButton({ onAction(VentAction.AddSeatRow) }, enabled = uiState.venueRows.size < MAX_VENUE_ROWS) { Text("Add row") }
                 Spacer(Modifier.height(space.xxl))
                 TextButton(
                     { confirmRemoval = true },
@@ -356,10 +356,14 @@ private fun OrganizerSeatControls(
         }
         2 -> {
             Button(
-                { onAction(VentAction.AutoAssignSeats) },
+                { onAction(if (uiState.liveEventData) VentAction.PreviewAssignments else VentAction.AutoAssignSeats) },
                 Modifier.fillMaxWidth().height(space.action),
-                enabled = uiState.attendees.isNotEmpty(),
-            ) { Text("Auto-seat attendees") }
+                enabled = uiState.attendees.isNotEmpty() && !uiState.operationBusy,
+            ) { Text("Run assignment preview") }
+            uiState.assignmentPreview?.let { preview ->
+                Text("${preview.assignments.size} assigned · ${preview.unseated.size} unseated")
+                Button({ onAction(VentAction.CommitAssignments) }, enabled = !uiState.operationBusy) { Text("Confirm assignment") }
+            }
             Text("${assigned.size} of ${uiState.attendees.size} attendees assigned")
             androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 listOf(SeatAvailability.BLOCKED to "Block", SeatAvailability.AVAILABLE to "Unblock").forEachIndexed {
@@ -388,12 +392,12 @@ private fun OrganizerSeatControls(
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (!uiState.liveEventData) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Attendee seat changes", Modifier.weight(1f))
                 Switch(uiState.seatSelectionOpen, { onAction(VentAction.SetSeatSelectionOpen(it)) })
             }
-            OutlinedButton({ onAction(VentAction.SaveLayoutDraft) }, Modifier.fillMaxWidth().height(space.action)) { Text("Save draft") }
-            Button({ confirmPublish = true }, Modifier.fillMaxWidth().height(space.action)) { Text("Publish layout") }
+            OutlinedButton({ onAction(VentAction.SaveLayoutDraft) }, Modifier.fillMaxWidth().height(space.action), enabled = !uiState.operationBusy) { Text("Save draft") }
+            Button({ confirmPublish = true }, Modifier.fillMaxWidth().height(space.action), enabled = !uiState.operationBusy) { Text("Publish layout") }
         }
     }
     if (confirmPublish) {

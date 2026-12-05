@@ -63,11 +63,18 @@ private fun sessionTime(
     "${date}T${hour.toString().padStart(2, '0')}:${minuteOfDay.toString().padStart(2, '0')}:00Z"
 }.getOrNull()
 
-enum class DemoRole { ATTENDEE, ORGANIZER }
-
 private fun Set<String>.toggled(item: String): Set<String> = if (item in this) this - item else this + item
 
 data class VentUiState(
+    val pollResults: Map<String, app.vent.api.PollResultsDto> = emptyMap(),
+    val occupancy: List<app.vent.api.OccupancyDto> = emptyList(),
+    val recap: app.vent.api.WrappedCardDto? = null,
+    val operationBusy: Boolean = false,
+    val operationError: String? = null,
+    val scanResult: app.vent.api.CheckInResponse? = null,
+    val attendeeRecords: List<EventAttendeeDto> = emptyList(),
+    val halls: List<app.vent.api.HallDto> = emptyList(),
+    val assignmentPreview: app.vent.api.AssignmentPreviewDto? = null,
     val sessionDetails: Map<SummitSession, SessionDetails> = emptyMap(),
     val sessionRatings: Map<SummitSession, Int> = emptyMap(),
     val reminders: Map<SummitSession, Long> = emptyMap(),
@@ -94,7 +101,7 @@ data class VentUiState(
     val preferences: Set<String> = emptySet(),
     val activeGate: String = "West Door 2",
     val screen: VentScreen = VentScreen.SCHEDULE,
-    val role: DemoRole = DemoRole.ATTENDEE,
+    val role: Role = Role.ATTENDEE,
     val confirmedSeat: String = "B4",
     val selectedSeat: String = "B4",
     val isCheckedIn: Boolean = false,
@@ -111,6 +118,13 @@ data class VentUiState(
 )
 
 sealed interface VentAction {
+    data class SubmitCheckIn(val token: String) : VentAction
+    data class StaffCheckIn(val token: String? = null, val attendeeId: String? = null) : VentAction
+    data object ResetScan : VentAction
+    data object PreviewAssignments : VentAction
+    data object CommitAssignments : VentAction
+    data object GenerateWrapped : VentAction
+    data class ImportAttendees(val items: List<app.vent.api.ImportEventAttendee>) : VentAction
     data class PreviewEventAccent(
         val argb: Int?,
     ) : VentAction
@@ -204,7 +218,7 @@ sealed interface VentAction {
     ) : VentAction
 
     data class SwitchRole(
-        val role: DemoRole,
+        val role: Role,
     ) : VentAction
 
     data class SelectSeat(
@@ -286,8 +300,11 @@ class VentViewModel(
     private val api: VentApi? = null,
     private val eventId: String = "",
     private val initialEvent: app.vent.api.EventDto? = null,
+    private val startAsStaff: Boolean = false,
 ) : MviViewModel<VentUiState, VentAction, VentEffect>(
     VentUiState(
+        role = if (startAsStaff) Role.STAFF else if (startAsOrganizer) Role.ORGANIZER else Role.ATTENDEE,
+        screen = if (startAsStaff) VentScreen.DOOR else if (startAsOrganizer) VentScreen.ORGANIZER else VentScreen.SCHEDULE,
         eventTitle = initialEvent?.title ?: if (eventId.isBlank()) "TechCon Summit 2025" else "",
         eventStartsAt = initialEvent?.startsAt.orEmpty(),
         eventEndsAt = initialEvent?.endsAt.orEmpty(),
@@ -295,10 +312,46 @@ class VentViewModel(
         eventAccent = initialEvent?.seedArgb?.toULongOrNull(16)?.toInt(),
         liveEventData = initialEvent != null || eventId.isNotBlank(),
         venueRows = if (initialEvent != null || eventId.isNotBlank()) emptyList() else initialVenueRows(),
+        confirmedSeat = if (eventId.isBlank()) "B4" else "",
+        selectedSeat = if (eventId.isBlank()) "B4" else "",
     ),
 ) {
     internal suspend fun syncPreferences() {
         (localStore as? app.vent.data.SyncingVentLocalStore)?.syncPreferences()
+    }
+
+    internal suspend fun refreshLiveData() {
+        val service = api ?: return
+        if (eventId.isBlank() || mutableState.value.operationBusy) return
+        val event = service.events().firstOrNull { it.id == eventId } ?: return
+        mutableState.update { state -> state.copy(sessionDetails = state.sessionDetails.mapValues { (key, details) ->
+            details.copy(phase = event.sessions.firstOrNull { it.id == key.name }?.phase?.let { runCatching { SessionPhase.valueOf(it) }.getOrNull() } ?: details.phase)
+        }) }
+        if (mutableState.value.role == Role.STAFF) return
+        val polls = event.sessions.flatMap { service.sessionPolls(it.id) }
+        val results = polls.associate { it.id to service.pollResults(it.id) }
+        mutableState.update { state -> state.copy(
+            questDefinitions = polls.map { QuestDefinition(it.question, "Poll", it.question, 0, it.options,
+                phase = if (it.status == "CLOSED") QuestPhase.ENDED else QuestPhase.LIVE, id = it.id, sessionId = it.sessionId) },
+            pollPaused = polls.any { it.sessionId == state.session.name && it.status == "PAUSED" }, pollResults = results) }
+        if (mutableState.value.role == Role.ORGANIZER) {
+            val occupancy = service.occupancy(eventId)
+            mutableState.update { it.copy(occupancy = occupancy) }
+        } else {
+            val recap = service.wrapped(eventId)
+            mutableState.update { it.copy(recap = recap) }
+        }
+    }
+
+    internal suspend fun refreshVisiblePollResults() {
+        val service = api ?: return
+        val state = mutableState.value
+        if (!state.liveEventData || state.operationBusy || state.role == Role.STAFF) return
+        val visiblePolls = state.questDefinitions.filter {
+            it.kind == "Poll" && it.id != null && it.phase != QuestPhase.ENDED && it.sessionId == state.session.name
+        }
+        val results = visiblePolls.associate { checkNotNull(it.id) to service.pollResults(checkNotNull(it.id)) }
+        mutableState.update { it.copy(pollResults = it.pollResults + results) }
     }
 
     private fun saveEventSettings(next: VentUiState) {
@@ -339,7 +392,7 @@ class VentViewModel(
     }
 
     private fun saveQuest(type: String, target: Int, points: Int, questId: String?) {
-        if (mutableState.value.role != DemoRole.ORGANIZER || api == null || eventId.isBlank() ||
+        if (mutableState.value.role != Role.ORGANIZER || api == null || eventId.isBlank() ||
             type !in setOf("SESSIONS_CHECKED_IN", "POLLS_ANSWERED") || target !in 1..100 || points !in 0..1000
         ) {
             mutableState.update { it.copy(message = "Quest settings are invalid or unavailable.") }
@@ -364,8 +417,8 @@ class VentViewModel(
         val times = Regex("\\d{1,2}:\\d{2}\\s*(?:AM|PM)", RegexOption.IGNORE_CASE).findAll(details.time).map { it.value }.toList()
         val start = times.getOrNull(0)?.let { sessionTime(eventStartsAt = mutableState.value.eventStartsAt, day = details.day, time = it) }
         val end = times.getOrNull(1)?.let { sessionTime(eventStartsAt = mutableState.value.eventStartsAt, day = details.day, time = it) }
-        val checkInOpen = times.getOrNull(0)?.let { sessionTime(mutableState.value.eventStartsAt, details.day, it, -15) }
-        val checkInClose = times.getOrNull(0)?.let { sessionTime(mutableState.value.eventStartsAt, details.day, it, 15) }
+        val checkInOpen = sessionTime(mutableState.value.eventStartsAt, details.day, details.checkInOpen)
+        val checkInClose = sessionTime(mutableState.value.eventStartsAt, details.day, details.checkInClose)
         val startAt = start
         val endAt = end
         val opensAt = checkInOpen
@@ -376,7 +429,8 @@ class VentViewModel(
         }
         viewModelScope.launch {
             runCatching {
-                val hall = service.createHall(eventId, CreateHallRequest(name = details.room.trim()))
+                val hall = details.hallId?.let { service.hall(it) }
+                    ?: service.createHall(eventId, CreateHallRequest(name = details.room.trim()))
                 val session = service.createSession(
                     CreateSessionRequest(
                         eventId = eventId,
@@ -386,14 +440,16 @@ class VentViewModel(
                         endsAt = endAt,
                         checkInOpensAt = opensAt,
                         checkInClosesAt = closesAt,
+                        speaker = details.speaker.trim(),
                     ),
                 )
-                session to hall.name
-            }.onSuccess { (session, venueName) ->
+                session to hall
+            }.onSuccess { (session, hall) ->
                 val key = SummitSession(session.id)
                 val sessionDetails = details.copy(
                     time = "${session.startsAt.substringAfter('T').take(5)} – ${session.endsAt.substringAfter('T').take(5)} UTC",
-                    room = venueName,
+                    room = hall.name,
+                    hallId = hall.id,
                     phase = SessionPhase.UPCOMING,
                 )
                 mutableState.update {
@@ -401,6 +457,7 @@ class VentViewModel(
                         sessionDetails = it.sessionDetails + (key to sessionDetails),
                         screen = VentScreen.SCHEDULE,
                         message = "Session saved to ${it.eventTitle}.",
+                        halls = (it.halls + hall).distinctBy { h -> h.id },
                     )
                 }
                 persist()
@@ -408,6 +465,109 @@ class VentViewModel(
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 mutableState.update { it.copy(message = "Session could not be saved to this event. Check your connection and try again.") }
             }
+        }
+    }
+
+    private suspend fun refreshPolls(service: VentApi) {
+        val state = mutableState.value
+        val polls = state.sessionDetails.keys.flatMap { service.sessionPolls(it.name) }
+        val results = polls.associate { it.id to service.pollResults(it.id) }
+        mutableState.update { it.copy(questDefinitions = polls.map { poll ->
+            QuestDefinition(poll.question, "Poll", poll.question, 0, poll.options,
+                phase = if (poll.status == "CLOSED") QuestPhase.ENDED else QuestPhase.LIVE, id = poll.id, sessionId = poll.sessionId)
+        }, pollResults = results, pollPaused = polls.any { poll -> poll.sessionId == it.session.name && poll.status == "PAUSED" }) }
+    }
+
+    private fun remoteOperation(block: suspend (VentApi) -> Unit) {
+        if (mutableState.value.operationBusy) {
+            mutableState.update { it.copy(message = "Wait for the current operation to finish.") }
+            return
+        }
+        val service = api
+        if (service == null || eventId.isBlank()) {
+            mutableState.update { it.copy(operationError = "Select a connected event to perform this operation.") }
+            return
+        }
+        mutableState.update { it.copy(operationBusy = true, operationError = null, message = null) }
+        viewModelScope.launch {
+            try {
+                block(service)
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                mutableState.update {
+                    it.copy(operationError = "Operation failed. Check your connection, event access and check-in times, then retry.")
+                }
+            } finally {
+                mutableState.update { it.copy(operationBusy = false) }
+            }
+        }
+    }
+
+    private suspend fun loadSeating(service: VentApi, selected: SummitSession) {
+        val details = mutableState.value.sessionDetails[selected] ?: return
+        val hallId = details.hallId ?: return
+        val hall = if (mutableState.value.role == Role.ORGANIZER) service.hallDraft(hallId) else service.hall(hallId)
+        val snapshot = service.seats(selected.name)
+        val live = snapshot.seats.associateBy { it.label }
+        val rows = hall.seats.sortedBy { it.y }.groupBy { it.label.takeWhile(Char::isLetter) }.map { (label, seats) ->
+            VenueRow(label, seats.sortedBy { it.x }.map { seat ->
+                val current = live[seat.label]
+                VenueSeat(seat.label, if (seat.type == "VIP") SeatTier.VIP else SeatTier.STANDARD,
+                    when {
+                        current?.state in setOf("ASSIGNED", "CHECKED_IN") -> SeatAvailability.BOOKED
+                        seat.type == "BLOCKED" || seat.state == "BLOCKED" -> SeatAvailability.BLOCKED
+                        else -> SeatAvailability.AVAILABLE
+                    }, runCatching { SeatType.valueOf(seat.type) }.getOrDefault(SeatType.STANDARD))
+            })
+        }
+        val bookings = if (mutableState.value.role == Role.ORGANIZER) service.sessionAttendees(selected.name) else emptyList()
+        mutableState.update { state ->
+            if (state.session != selected) return@update state
+            val emails = state.attendeeRecords.associate { it.id to it.email }
+            val mine = snapshot.seats.firstOrNull { it.isMine }
+            state.copy(venueRows = rows, editingRowLabel = rows.firstOrNull()?.label.orEmpty(),
+                layoutPublication = if (hall.layoutPublished) LayoutPublication.PUBLISHED else LayoutPublication.DRAFT,
+                halls = (state.halls.filterNot { it.id == hall.id } + hall),
+                seatLayoutMode = hall.elements.firstOrNull { it.kind == "LAYOUT" }?.label?.let {
+                    runCatching { SeatLayoutMode.valueOf(it) }.getOrNull()
+                } ?: SeatLayoutMode.FLAT,
+                confirmedSeat = mine?.label.orEmpty(), selectedSeat = mine?.label.orEmpty(),
+                isCheckedIn = mine?.state == "CHECKED_IN",
+                seatAssignments = state.seatAssignments + (selected to bookings.associate { (emails[it.attendeeId] ?: it.attendeeId) to it.seatLabel }),
+                checkIns = state.checkIns + (selected to bookings.filter { it.checkedIn }.mapTo(mutableSetOf()) { emails[it.attendeeId] ?: it.attendeeId }))
+        }
+    }
+
+    private fun saveRemoteLayout(draft: Boolean) {
+        val before = mutableState.value
+        val hallId = before.sessionDetails[before.session]?.hallId
+        if (hallId == null) {
+            mutableState.update { it.copy(operationError = "Create or select a session before saving its seating layout.") }
+            return
+        }
+        val hall = before.halls.firstOrNull { it.id == hallId }
+        val seatIds = hall?.seats?.associate { it.label to it.id }.orEmpty()
+        val elements = hall?.elements.orEmpty().filterNot { it.kind == "LAYOUT" } +
+            app.vent.api.HallElementDto("LAYOUT", before.seatLayoutMode.name, 0.0, 0.0, 0.0, 0.0)
+        val seats = before.venueRows.flatMapIndexed { rowIndex, row -> row.seats.mapIndexed { seatIndex, seat ->
+            app.vent.api.SeatDto(seatIds[seat.label] ?: seat.label, seat.label, (seatIndex + 1).toDouble(), (rowIndex + 1).toDouble(), 0.0,
+                if (seat.availability == SeatAvailability.BLOCKED) "BLOCKED" else seat.type.name,
+                if (seat.availability == SeatAvailability.BLOCKED) "BLOCKED" else "FREE")
+        } }
+        remoteOperation { service ->
+            service.saveHallLayout(hallId, app.vent.api.SaveHallLayoutRequest(32.0, 28.0, seats, elements), draft)
+            mutableState.update { it.copy(layoutPublication = if (draft) LayoutPublication.DRAFT else LayoutPublication.PUBLISHED,
+                assignmentPreview = null, message = if (draft) "Draft saved to this event." else "Layout published to this event.") }
+        }
+    }
+
+    private fun importAttendees(items: List<app.vent.api.ImportEventAttendee>) {
+        if (mutableState.value.role != Role.ORGANIZER || items.isEmpty()) return
+        remoteOperation { service ->
+            service.importEventAttendees(eventId, items)
+            applyAttendeeSnapshot(service.eventAttendees(eventId))
+            mutableState.update { it.copy(message = "${items.size} attendees imported.") }
         }
     }
 
@@ -422,22 +582,25 @@ class VentViewModel(
             viewModelScope.launch {
                 runCatching {
                     val event = api.events().firstOrNull { it.id == eventId } ?: error("This event is no longer available.")
-                    val quests = api.quests(eventId)
+                    val quests = if (startAsStaff) emptyList() else api.quests(eventId)
                     event to quests
                 }.onSuccess { (event, quests) ->
+                    val halls = if (startAsStaff) emptyList() else api.eventHalls(eventId)
                     val eventDates = event.sessions.map { it.startsAt.substringBefore('T') }.distinct().sorted()
                     val eventDayCount = (
                         (kotlin.time.Instant.parse(event.endsAt) - kotlin.time.Instant.parse(event.startsAt)).inWholeDays + 1
                     ).toInt().coerceIn(1, MAX_EVENT_DAYS)
                     val sessions = event.sessions.associate { session ->
                         val day = (eventDates.indexOf(session.startsAt.substringBefore('T')) + 1).coerceAtLeast(1)
-                        val venue = runCatching { api.hall(session.hallId).name }.getOrDefault("Venue unavailable")
+                        val venue = if (startAsStaff) "Check-in" else runCatching { api.hall(session.hallId).name }.getOrDefault("Venue unavailable")
                         SummitSession(session.id) to SessionDetails(
                             title = session.title,
                             time = "${session.startsAt.substringAfter('T').take(5)} – ${session.endsAt.substringAfter('T').take(5)} UTC",
                             room = venue,
-                            speaker = "Speaker to be announced",
+                            speaker = session.speaker.ifBlank { "Speaker to be announced" },
                             day = day,
+                            hallId = session.hallId,
+                            phase = runCatching { SessionPhase.valueOf(session.phase) }.getOrDefault(SessionPhase.UPCOMING),
                         )
                     }
                     mutableState.update {
@@ -450,9 +613,15 @@ class VentViewModel(
                             eventDays = eventDayCount,
                             eventQuests = quests,
                             sessionDetails = sessions,
+                            halls = halls,
+                            session = sessions.keys.firstOrNull() ?: SummitSession("NO_SESSION"),
                             liveEventData = true,
                             message = null,
                         )
+                    }
+                    if (!startAsStaff) sessions.keys.firstOrNull()?.let { selected ->
+                        try { loadSeating(api, selected) } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                        catch (_: Exception) { mutableState.update { it.copy(operationError = "Could not load seating. Open a session to retry.") } }
                     }
                 }.onFailure { failure ->
                     if (failure is kotlinx.coroutines.CancellationException) throw failure
@@ -460,7 +629,7 @@ class VentViewModel(
                 }
             }
         }
-        if (startAsOrganizer && api != null && eventId.isNotBlank()) {
+        if ((startAsOrganizer || startAsStaff) && api != null && eventId.isNotBlank()) {
             viewModelScope.launch {
                 runCatching { api.eventAttendees(eventId) }
                     .onSuccess(::applyAttendeeSnapshot)
@@ -491,13 +660,13 @@ class VentViewModel(
                         } else {
                             saved.confirmedSeat
                         }
-                    val role = if ((startAsOrganizer || saved.organizerMode) && !attendeeOnly) DemoRole.ORGANIZER else DemoRole.ATTENDEE
+                    val role = if (startAsStaff) Role.STAFF else if ((startAsOrganizer || saved.organizerMode) && !attendeeOnly) Role.ORGANIZER else Role.ATTENDEE
                     val remote = mutableState.value
                     mutableState.value =
                         VentUiState(
                             session = if (eventId.isBlank()) saved.settings.session else remote.sessionDetails.keys.firstOrNull() ?: SummitSession("NO_SESSION"),
                             seating = if (eventId.isBlank()) saved.settings.seating else emptyMap(),
-                            screen = if (role == DemoRole.ORGANIZER) VentScreen.ORGANIZER else VentScreen.SCHEDULE,
+                            screen = if (role == Role.STAFF) VentScreen.DOOR else if (role == Role.ORGANIZER) VentScreen.ORGANIZER else VentScreen.SCHEDULE,
                             role = role,
                             confirmedSeat = seat,
                             selectedSeat = seat,
@@ -512,11 +681,14 @@ class VentViewModel(
                             eventAccent = if (eventId.isBlank()) saved.settings.eventAccent else remote.eventAccent,
                             eventQuests = if (eventId.isBlank()) emptyList() else remote.eventQuests,
                             liveEventData = eventId.isNotBlank(),
+                            halls = remote.halls,
+                            attendeeRecords = remote.attendeeRecords,
+                            attendeeNames = remote.attendeeNames,
                             bookmarks = saved.settings.bookmarks,
                             preferences = saved.settings.preferences,
                             activeGate = saved.settings.gate,
                             customQuests = if (eventId.isBlank()) saved.settings.customQuests else emptyList(),
-                            attendees = if (eventId.isBlank()) saved.settings.attendees else emptySet(),
+                            attendees = if (eventId.isBlank()) saved.settings.attendees else remote.attendees,
                             sessionDetails = if (eventId.isBlank()) saved.settings.sessionDetails else remote.sessionDetails,
                             sessionRatings = if (eventId.isBlank()) saved.settings.sessionRatings else emptyMap(),
                             reminders = if (eventId.isBlank()) saved.settings.reminders else emptyMap(),
@@ -539,7 +711,7 @@ class VentViewModel(
                 expectedWrite = null
                 mutableState.update { current ->
                     val confirmed =
-                        if (current.role == DemoRole.ATTENDEE) {
+                        if (current.role == Role.ATTENDEE) {
                             saved.settings.seatAssignments[saved.settings.session]?.get(accountEmail) ?: saved.confirmedSeat
                         } else {
                             saved.confirmedSeat
@@ -569,8 +741,8 @@ class VentViewModel(
                         reminders = if (eventId.isBlank()) saved.settings.reminders else current.reminders,
                         checkIns = if (eventId.isBlank()) saved.settings.checkIns else current.checkIns,
                         questDefinitions = if (eventId.isBlank()) saved.settings.questDefinitions else current.questDefinitions,
-                        questResponses = if (eventId.isBlank()) saved.settings.questResponses else emptyMap(),
-                        seatAssignments = if (eventId.isBlank()) saved.settings.seatAssignments else emptyMap(),
+                        questResponses = if (eventId.isBlank()) saved.settings.questResponses else current.questResponses,
+                        seatAssignments = if (eventId.isBlank()) saved.settings.seatAssignments else current.seatAssignments,
                         pollPaused = if (eventId.isBlank()) saved.settings.paused else current.pollPaused,
                         venueRows = if (eventId.isBlank()) saved.settings.rows else current.venueRows,
                         seatLayoutMode = if (eventId.isBlank()) saved.settings.layout else current.seatLayoutMode,
@@ -584,13 +756,46 @@ class VentViewModel(
 
     override fun onIntent(intent: VentAction) {
         val before = mutableState.value
+        if (before.role == Role.STAFF && intent !is VentAction.StaffCheckIn && intent !is VentAction.OpenSession &&
+            intent !is VentAction.Navigate && intent != VentAction.ResetScan && intent != VentAction.ClearMessage) return
         when (intent) {
+            is VentAction.SubmitCheckIn -> if (before.role == Role.ATTENDEE) remoteOperation { service ->
+                val response = service.checkIn(before.session.name, app.vent.api.CheckInRequest(intent.token, "vent-client-checkin", kotlin.time.Clock.System.now().toString()))
+                check(response.status == "checked_in")
+                mutableState.update { it.copy(scanResult = response, isCheckedIn = true, confirmedSeat = response.seatLabel.orEmpty(),
+                    screen = if (response.pointsAwarded == 0) VentScreen.DUPLICATE else VentScreen.CONFIRMED) }
+            }
+            is VentAction.ImportAttendees -> importAttendees(intent.items)
+            VentAction.ResetScan -> mutableState.update { it.copy(scanResult = null, operationError = null) }
+            is VentAction.StaffCheckIn -> if (before.role in setOf(Role.ORGANIZER, Role.STAFF)) remoteOperation { service ->
+                mutableState.update { it.copy(scanResult = null) }
+                val result = service.staffCheckIn(before.session.name, app.vent.api.StaffCheckInRequest(intent.token, intent.attendeeId))
+                check(result.status == "checked_in")
+                mutableState.update { it.copy(scanResult = result) }
+            }
+            VentAction.PreviewAssignments -> if (before.role == Role.ORGANIZER) remoteOperation { service ->
+                val preview = service.previewAssignments(before.session.name, app.vent.api.AssignmentPreviewRequest(before.attendeeRecords.map { it.id }))
+                mutableState.update { it.copy(assignmentPreview = preview) }
+            }
+            VentAction.CommitAssignments -> if (before.role == Role.ORGANIZER && before.assignmentPreview != null) remoteOperation { service ->
+                service.commitAssignments(before.session.name, app.vent.api.AssignmentCommitRequest(before.assignmentPreview.previewId, before.assignmentPreview.baseVersion))
+                mutableState.update { it.copy(assignmentPreview = null, message = "Seat assignments saved.") }
+                loadSeating(service, before.session)
+            }
+            VentAction.GenerateWrapped -> if (before.role == Role.ORGANIZER) remoteOperation { service ->
+                service.generateWrapped(eventId)
+                mutableState.update { it.copy(message = "Event recaps generated.") }
+            }
             is VentAction.PreviewEventAccent ->
-                if (before.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER) {
                     mutableState.update { it.copy(previewAccent = intent.argb) }
                 }
             is VentAction.SetQuestPhase ->
-                if (before.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER && before.liveEventData) {
+                    before.questDefinitions.firstOrNull { it.title == intent.title }?.id?.let { id ->
+                        remoteOperation { service -> service.setPollStatus(id, if (intent.phase == QuestPhase.ENDED) "CLOSED" else "OPEN"); refreshPolls(service) }
+                    }
+                } else if (before.role == Role.ORGANIZER) {
                     mutableState.update {
                         it.copy(
                             questDefinitions =
@@ -602,7 +807,17 @@ class VentViewModel(
                     persist()
                 }
             is VentAction.SetSessionPhase ->
-                if (before.role == DemoRole.ORGANIZER &&
+                if (before.role == Role.ORGANIZER && before.liveEventData) {
+                    remoteOperation { service ->
+                        service.setSessionPhase(intent.session.name, intent.phase.name)
+                        mutableState.update { state ->
+                            val sessions = if (intent.phase == SessionPhase.LIVE) state.sessionDetails.mapValues { (key, details) ->
+                                if (key != intent.session && details.phase == SessionPhase.LIVE) details.copy(phase = SessionPhase.ENDED) else details
+                            } else state.sessionDetails
+                            state.copy(sessionDetails = sessions + (intent.session to checkNotNull(sessions[intent.session]).copy(phase = intent.phase)),
+                            message = "Session ${intent.phase.name.lowercase()}.") }
+                    }
+                } else if (before.role == Role.ORGANIZER &&
                     intent.session in (SummitSession.entries + before.sessionDetails.keys)
                 ) {
                     val details =
@@ -624,7 +839,7 @@ class VentViewModel(
                     persist()
                 }
             is VentAction.RateSession ->
-                if (before.role == DemoRole.ATTENDEE &&
+                if (before.role == Role.ATTENDEE &&
                     intent.rating in 1..5 &&
                     before.sessionDetails[intent.session]?.phase == SessionPhase.ENDED
                 ) {
@@ -637,7 +852,7 @@ class VentViewModel(
                     persist()
                 }
             is VentAction.SetReminder ->
-                if (before.role == DemoRole.ATTENDEE &&
+                if (before.role == Role.ATTENDEE &&
                     intent.session in (SummitSession.entries + before.sessionDetails.keys) &&
                     (
                         intent.timestamp == null ||
@@ -666,7 +881,7 @@ class VentViewModel(
                     }
                 }
             is VentAction.CreateSession ->
-                if (before.role == DemoRole.ORGANIZER && intent.details.isValid(before.eventDays)) {
+                if (before.role == Role.ORGANIZER && intent.details.isValid(before.eventDays)) {
                     if (api != null && eventId.isNotBlank() && before.liveEventData) {
                         createRemoteSession(intent.details)
                     } else {
@@ -688,7 +903,7 @@ class VentViewModel(
                     }
                 }
             VentAction.AutoAssignSeats ->
-                if (before.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER) {
                     val openSeats = before.venueRows.selectableSeatLabels()
                     val existing =
                         before.seatAssignments[before.session]
@@ -706,7 +921,7 @@ class VentViewModel(
                     persist()
                 }
             is VentAction.SaveSessionDetails ->
-                if (before.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER) {
                     val details = intent.details
                     if (details.isValid(before.eventDays) &&
                         (intent.session in SummitSession.entries || intent.session in before.sessionDetails)
@@ -721,7 +936,12 @@ class VentViewModel(
                     }
                 }
             is VentAction.PublishQuest ->
-                if (before.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER && before.liveEventData) {
+                    if (intent.quest.kind == "Poll") remoteOperation { service ->
+                        service.createPoll(before.session.name, app.vent.api.CreatePollRequest(intent.quest.prompt, intent.quest.options))
+                        refreshPolls(service)
+                    }
+                } else if (before.role == Role.ORGANIZER) {
                     val quest = intent.quest
                     if (quest.title.isNotBlank() &&
                         quest.title.length <= 100 &&
@@ -738,7 +958,14 @@ class VentViewModel(
                     }
                 }
             is VentAction.CompleteQuest ->
-                if (before.role == DemoRole.ATTENDEE && accountEmail.isNotBlank()) {
+                if (before.role == Role.ATTENDEE && before.liveEventData) {
+                    val quest = before.questDefinitions.firstOrNull { it.title == intent.title }
+                    if (quest?.id != null) remoteOperation { service ->
+                        service.answerPoll(quest.id, quest.options.indexOf(intent.answer))
+                        mutableState.update { it.copy(questResponses = it.questResponses + (accountEmail to (it.questResponses[accountEmail].orEmpty() + (quest.title to intent.answer))), message = "Answer recorded.") }
+                        refreshPolls(service)
+                    }
+                } else if (before.role == Role.ATTENDEE && accountEmail.isNotBlank()) {
                     val quest = before.questDefinitions.firstOrNull { it.title == intent.title }
                     val responses = before.questResponses[accountEmail].orEmpty()
                     if (quest != null &&
@@ -768,7 +995,7 @@ class VentViewModel(
                     }
                 }
             is VentAction.AddAttendees ->
-                if (before.role == DemoRole.ORGANIZER && api != null && eventId.isNotBlank()) {
+                if (before.role == Role.ORGANIZER && api != null && eventId.isNotBlank()) {
                     val imported = attendeeImportItems(intent.text)
                     if (imported.isEmpty()) {
                         mutableState.update { it.copy(message = "Add at least one valid attendee email.") }
@@ -790,15 +1017,19 @@ class VentViewModel(
                 }
             is VentAction.CreateQuest -> {
                 val title = intent.title.trim().take(100)
-                if (before.role == DemoRole.ORGANIZER && title.isNotEmpty() && before.customQuests.none { it.equals(title, true) }) {
+                if (before.role == Role.ORGANIZER && title.isNotEmpty() && before.customQuests.none { it.equals(title, true) }) {
                     mutableState.update { it.copy(customQuests = it.customQuests + title) }
                     persist()
                 }
             }
             is VentAction.OpenSession -> {
+                if (before.role == Role.STAFF) {
+                    if (intent.session in before.sessionDetails) mutableState.update { it.copy(session = intent.session, screen = VentScreen.DOOR, scanResult = null, operationError = null) }
+                    return
+                }
                 val sessions = before.seating + (before.session to before.sessionSeating())
                 val stored = sessions[intent.session] ?: SessionSeating(rows = if (eventId.isBlank()) initialVenueRows() else emptyList())
-                val assignedSeat = if (before.role == DemoRole.ATTENDEE) before.seatAssignments[intent.session]?.get(accountEmail) else null
+                val assignedSeat = if (before.role == Role.ATTENDEE) before.seatAssignments[intent.session]?.get(accountEmail) else null
                 val selected = if (assignedSeat == null) stored else stored.copy(seat = assignedSeat)
                 mutableState.update {
                     it.copy(
@@ -817,6 +1048,10 @@ class VentViewModel(
                     )
                 }
                 persist()
+                if (before.liveEventData && api != null) viewModelScope.launch {
+                    try { loadSeating(api, intent.session) } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                    catch (_: Exception) { mutableState.update { it.copy(operationError = "Could not load seating. Reopen this session to retry.") } }
+                }
             }
             is VentAction.Bookmark -> {
                 mutableState.update { it.copy(bookmarks = it.bookmarks.toggled(intent.title)) }
@@ -827,16 +1062,16 @@ class VentViewModel(
                 persist()
             }
             is VentAction.SelectGate ->
-                if (before.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER) {
                     mutableState.update { it.copy(activeGate = intent.gate) }
                     persist()
                 }
             is VentAction.RenameEvent ->
-                if (mutableState.value.role == DemoRole.ORGANIZER && intent.title.isNotBlank()) {
+                if (mutableState.value.role == Role.ORGANIZER && intent.title.isNotBlank()) {
                     saveEventSettings(before.copy(eventTitle = intent.title.trim()))
                 }
             is VentAction.SetEventDays ->
-                if (before.role == DemoRole.ORGANIZER && intent.count in 1..MAX_EVENT_DAYS) {
+                if (before.role == Role.ORGANIZER && intent.count in 1..MAX_EVENT_DAYS) {
                     if (before.sessionDetails.values.any { it.day > intent.count }) {
                         mutableState.update { it.copy(message = "Move sessions from the removed days first.") }
                     } else {
@@ -845,17 +1080,21 @@ class VentViewModel(
                     }
                 }
             is VentAction.SetEventAccent ->
-                if (before.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER) {
                     saveEventSettings(before.copy(eventAccent = intent.argb, previewAccent = null))
                 }
             VentAction.ToggleEventPublication ->
-                if (before.role == DemoRole.ORGANIZER) saveEventSettings(before.copy(eventPublished = !before.eventPublished))
+                if (before.role == Role.ORGANIZER) saveEventSettings(before.copy(eventPublished = !before.eventPublished))
             is VentAction.CreateEventQuest ->
                 saveQuest(intent.type, intent.target, intent.points, null)
             is VentAction.UpdateEventQuest ->
                 saveQuest(intent.type, intent.target, intent.points, intent.id)
             VentAction.TogglePoll ->
-                if (mutableState.value.role == DemoRole.ORGANIZER) {
+                if (before.role == Role.ORGANIZER && before.liveEventData) {
+                    before.questDefinitions.lastOrNull { it.kind == "Poll" && it.phase == QuestPhase.LIVE && it.sessionId == before.session.name }?.id?.let { id ->
+                        remoteOperation { service -> service.setPollStatus(id, if (before.pollPaused) "OPEN" else "PAUSED"); refreshPolls(service) }
+                    }
+                } else if (mutableState.value.role == Role.ORGANIZER) {
                     mutableState.update { it.copy(pollPaused = !it.pollPaused) }
                     persist()
                 }
@@ -882,8 +1121,8 @@ class VentViewModel(
             is VentAction.MoveEditingRow -> moveEditingRow(intent.offset)
             VentAction.RemoveEditingRow -> removeEditingRow()
             is VentAction.SetSeatSelectionOpen -> setSeatSelectionOpen(intent.open)
-            VentAction.SaveLayoutDraft -> setLayoutPublication(LayoutPublication.DRAFT)
-            VentAction.PublishLayout -> setLayoutPublication(LayoutPublication.PUBLISHED)
+            VentAction.SaveLayoutDraft -> if (before.liveEventData) saveRemoteLayout(true) else setLayoutPublication(LayoutPublication.DRAFT)
+            VentAction.PublishLayout -> if (before.liveEventData) saveRemoteLayout(false) else setLayoutPublication(LayoutPublication.PUBLISHED)
         }
         val after = mutableState.value
         if (intent !is VentAction.OpenSession &&
@@ -894,6 +1133,9 @@ class VentViewModel(
                     before.seatSelectionOpen != after.seatSelectionOpen
             )
         ) {
+            if (before.venueRows != after.venueRows || before.seatLayoutMode != after.seatLayoutMode) {
+                mutableState.update { it.copy(assignmentPreview = null) }
+            }
             persist()
         }
     }
@@ -904,22 +1146,28 @@ class VentViewModel(
         mutableState.update { state ->
             val allowed =
                 when (state.role) {
-                    DemoRole.ATTENDEE ->
+                    Role.ATTENDEE ->
                         destination !in staffScreens &&
                             destination !in setOf(VentScreen.ORGANIZER, VentScreen.PEOPLE, VentScreen.PROJECTOR)
-                    DemoRole.ORGANIZER -> destination != VentScreen.SCANNER
+                    Role.ORGANIZER -> destination != VentScreen.SCANNER
+                    Role.STAFF -> destination == VentScreen.DOOR
                 }
             if (allowed) state.copy(screen = destination) else state
         }
+        if (destination == VentScreen.SEAT && mutableState.value.role == Role.ORGANIZER && mutableState.value.liveEventData) {
+            val selected = mutableState.value.session
+            remoteOperation { loadSeating(it, selected) }
+        }
     }
 
-    private fun switchRole(role: DemoRole) {
-        if (attendeeOnly && role != DemoRole.ATTENDEE) return
+    private fun switchRole(role: Role) {
+        if (startAsStaff) return
+        if (attendeeOnly && role != Role.ATTENDEE) return
         mutableState.update {
             it.copy(
                 role = role,
-                screen = if (role == DemoRole.ORGANIZER) VentScreen.ORGANIZER else VentScreen.SCHEDULE,
-                message = if (role == DemoRole.ORGANIZER) "Organizer workspace active" else "Attendee experience active",
+                screen = if (role == Role.ORGANIZER) VentScreen.ORGANIZER else VentScreen.SCHEDULE,
+                message = if (role == Role.ORGANIZER) "Organizer workspace active" else "Attendee experience active",
             )
         }
         persist()
@@ -928,7 +1176,7 @@ class VentViewModel(
     private fun selectSeat(label: String) {
         mutableState.update { state ->
             if (
-                state.role == DemoRole.ATTENDEE &&
+                state.role == Role.ATTENDEE &&
                 state.seatSelectionOpen &&
                 state.seatAssignments[state.session].orEmpty().none { (email, seat) -> email != accountEmail && seat == label } &&
                 label in state.venueRows.selectableSeatLabels()
@@ -943,7 +1191,7 @@ class VentViewModel(
     private fun confirmSeat() {
         val state = mutableState.value
         if (
-            state.role != DemoRole.ATTENDEE ||
+            state.role != Role.ATTENDEE ||
             !state.seatSelectionOpen ||
             state.selectedSeat !in state.venueRows.selectableSeatLabels() ||
             state.seatAssignments[state.session].orEmpty().any { (email, seat) -> email != accountEmail && seat == state.selectedSeat } ||
@@ -966,7 +1214,7 @@ class VentViewModel(
 
     private fun checkIn() {
         val state = mutableState.value
-        if (state.role != DemoRole.ATTENDEE || state.isCheckedIn) return
+        if (state.role != Role.ATTENDEE || state.isCheckedIn || state.liveEventData) return
         mutableState.update {
             it.copy(
                 isCheckedIn = true,
@@ -989,7 +1237,7 @@ class VentViewModel(
             VentLocalState(
                 state.confirmedSeat,
                 state.isCheckedIn,
-                state.role == DemoRole.ORGANIZER,
+                state.role == Role.ORGANIZER,
                 app.vent.data.SummitSettings(
                     state.eventTitle,
                     state.pollPaused,
@@ -1024,6 +1272,7 @@ class VentViewModel(
             it.copy(
                 attendees = attendees.mapTo(linkedSetOf()) { attendee -> attendee.email.lowercase() },
                 attendeeNames = attendees.associate { attendee -> attendee.email.lowercase() to attendee.name },
+                attendeeRecords = attendees,
                 message = null,
             )
         }
@@ -1031,7 +1280,7 @@ class VentViewModel(
 
     private fun setSeatLayout(mode: SeatLayoutMode) {
         mutableState.update { state ->
-            if (state.role == DemoRole.ORGANIZER) {
+            if (state.role == Role.ORGANIZER) {
                 state.copy(
                     seatLayoutMode = mode,
                     layoutPublication = LayoutPublication.DRAFT,
@@ -1045,7 +1294,7 @@ class VentViewModel(
 
     private fun addSeatRow() {
         mutableState.update { state ->
-            if (state.role != DemoRole.ORGANIZER || state.venueRows.size >= MAX_VENUE_ROWS) return@update state
+            if (state.role != Role.ORGANIZER || state.venueRows.size >= MAX_VENUE_ROWS) return@update state
             val rowLabel =
                 ('A'..'Z')
                     .firstOrNull { candidate -> state.venueRows.none { it.label == candidate.toString() } }
@@ -1066,25 +1315,25 @@ class VentViewModel(
 
     private fun setSeatEditMode(mode: SeatEditMode) {
         mutableState.update { state ->
-            if (state.role == DemoRole.ORGANIZER) state.copy(seatEditMode = mode, message = null) else state
+            if (state.role == Role.ORGANIZER) state.copy(seatEditMode = mode, message = null) else state
         }
     }
 
     private fun setSeatEditAvailability(availability: SeatAvailability) {
         mutableState.update { state ->
-            if (state.role == DemoRole.ORGANIZER) state.copy(seatEditAvailability = availability, message = null) else state
+            if (state.role == Role.ORGANIZER) state.copy(seatEditAvailability = availability, message = null) else state
         }
     }
 
     private fun setSeatEditType(type: SeatType) {
         mutableState.update { state ->
-            if (state.role == DemoRole.ORGANIZER) state.copy(seatEditType = type, message = null) else state
+            if (state.role == Role.ORGANIZER) state.copy(seatEditType = type, message = null) else state
         }
     }
 
     private fun applySeatEdit(label: String) {
         mutableState.update { state ->
-            if (state.role != DemoRole.ORGANIZER || state.venueRows.none { row -> row.seats.any { it.label == label } }) {
+            if (state.role != Role.ORGANIZER || state.venueRows.none { row -> row.seats.any { it.label == label } }) {
                 return@update state
             }
             if (state.seatEditMode == SeatEditMode.AVAILABILITY &&
@@ -1115,7 +1364,7 @@ class VentViewModel(
 
     private fun selectEditingRow(label: String) {
         mutableState.update { state ->
-            if (state.role == DemoRole.ORGANIZER && state.venueRows.any { it.label == label }) {
+            if (state.role == Role.ORGANIZER && state.venueRows.any { it.label == label }) {
                 state.copy(editingRowLabel = label, message = null)
             } else {
                 state
@@ -1125,7 +1374,7 @@ class VentViewModel(
 
     private fun resizeEditingRow(delta: Int) {
         mutableState.update { state ->
-            if (state.role != DemoRole.ORGANIZER || delta !in setOf(-1, 1)) return@update state
+            if (state.role != Role.ORGANIZER || delta !in setOf(-1, 1)) return@update state
             val target = state.venueRows.firstOrNull { it.label == state.editingRowLabel } ?: return@update state
             val newSize = target.seats.size + delta
             if (newSize !in MIN_SEATS_PER_ROW..MAX_SEATS_PER_ROW) return@update state
@@ -1155,7 +1404,7 @@ class VentViewModel(
 
     private fun toggleEditingRowTier() {
         mutableState.update { state ->
-            if (state.role != DemoRole.ORGANIZER) return@update state
+            if (state.role != Role.ORGANIZER) return@update state
             val target = state.venueRows.firstOrNull { it.label == state.editingRowLabel } ?: return@update state
             val tier = if ((target.seats.firstOrNull()?.tier ?: SeatTier.STANDARD) == SeatTier.VIP) SeatTier.STANDARD else SeatTier.VIP
             state.copy(
@@ -1171,7 +1420,7 @@ class VentViewModel(
 
     private fun moveEditingRow(offset: Int) {
         mutableState.update { state ->
-            if (state.role != DemoRole.ORGANIZER || offset !in setOf(-1, 1)) return@update state
+            if (state.role != Role.ORGANIZER || offset !in setOf(-1, 1)) return@update state
             val from = state.venueRows.indexOfFirst { it.label == state.editingRowLabel }
             val to = from + offset
             if (from < 0 || to !in state.venueRows.indices) return@update state
@@ -1186,7 +1435,7 @@ class VentViewModel(
 
     private fun removeEditingRow() {
         mutableState.update { state ->
-            if (state.role != DemoRole.ORGANIZER || state.venueRows.size <= 1) return@update state
+            if (state.role != Role.ORGANIZER || state.venueRows.size <= 1) return@update state
             val target = state.venueRows.firstOrNull { it.label == state.editingRowLabel } ?: return@update state
             val assigned = state.seatAssignments[state.session].orEmpty().values
             if (target.seats.any { it.label == state.confirmedSeat || it.label in assigned }) return@update state
@@ -1202,7 +1451,7 @@ class VentViewModel(
 
     private fun setSeatSelectionOpen(open: Boolean) {
         mutableState.update { state ->
-            if (state.role == DemoRole.ORGANIZER) {
+            if (state.role == Role.ORGANIZER) {
                 state.copy(
                     seatSelectionOpen = open,
                     layoutPublication = LayoutPublication.DRAFT,
@@ -1216,7 +1465,7 @@ class VentViewModel(
 
     private fun setLayoutPublication(publication: LayoutPublication) {
         mutableState.update { state ->
-            if (state.role != DemoRole.ORGANIZER) return@update state
+            if (state.role != Role.ORGANIZER) return@update state
             state.copy(
                 layoutPublication = publication,
                 message = if (publication == LayoutPublication.PUBLISHED) "Seat layout published" else "Seat layout saved as draft",

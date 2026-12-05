@@ -37,7 +37,7 @@ internal fun SessionsHome(
     val colors = MaterialTheme.colorScheme
     var selectedDay by rememberSaveable { mutableStateOf(1) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
-    val organizer = ui.role == DemoRole.ORGANIZER
+    val organizer = ui.role == Role.ORGANIZER
 
     val allSessions =
         remember(ui.sessionDetails, ui.liveEventData) {
