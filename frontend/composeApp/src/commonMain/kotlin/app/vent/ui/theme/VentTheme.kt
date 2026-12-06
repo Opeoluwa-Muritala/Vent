@@ -28,5 +28,14 @@ fun VentTheme(
 internal fun contrast(a: Color, b: Color): Float =
     (maxOf(a.luminance(), b.luminance()) + .05f) / (minOf(a.luminance(), b.luminance()) + .05f)
 
-internal fun validPrimary(primary: Color, onPrimary: Color, vararg surfaces: Color): Boolean =
-    contrast(primary, onPrimary) >= 4.5f && surfaces.all { contrast(primary, it) >= 4.5f }
+internal fun validPrimary(
+    primary: Color,
+    onPrimary: Color,
+    background: Color,
+    surface: Color,
+    surfaceVariant: Color,
+): Boolean =
+    contrast(primary, onPrimary) >= 4.5f &&
+        contrast(primary, background) >= 4.5f &&
+        contrast(primary, surface) >= 4.5f &&
+        contrast(primary, surfaceVariant) >= 4.5f
