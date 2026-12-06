@@ -4,9 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.toArgb
-import app.vent.domain.EventPalette
+import androidx.compose.ui.graphics.luminance
 
 @Composable
 fun VentTheme(
@@ -14,21 +12,9 @@ fun VentTheme(
     accent: androidx.compose.ui.graphics.Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val accents = EventPalette.accents(accent?.toArgb(), darkTheme)
     val base = if (darkTheme) VentDarkColors else VentLightColors
-    val palette =
-        base.copy(
-            primary = Color(accents.primary),
-            onPrimary = Color(accents.onPrimary),
-            primaryContainer = lerp(base.surface, Color(accents.primary), .18f),
-            onPrimaryContainer = base.onSurface,
-            secondary = Color(accents.secondary),
-            onSecondary = Color(accents.onSecondary),
-            secondaryContainer = lerp(base.surface, Color(accents.secondary), .18f),
-            onSecondaryContainer = base.onSurface,
-            tertiary = Color(accents.tertiary),
-            surfaceTint = Color(accents.primary),
-        )
+    val candidate = accent?.takeIf { it.alpha == 1f && validPrimary(it, base.onPrimary, base.background, base.surface, base.surfaceVariant) }
+    val palette = if (candidate == null) base else base.copy(primary = candidate, surfaceTint = candidate)
     CompositionLocalProvider(LocalVentSpacing provides VentSpacing()) {
         MaterialTheme(
             colorScheme = palette,
@@ -38,3 +24,9 @@ fun VentTheme(
         )
     }
 }
+
+internal fun contrast(a: Color, b: Color): Float =
+    (maxOf(a.luminance(), b.luminance()) + .05f) / (minOf(a.luminance(), b.luminance()) + .05f)
+
+internal fun validPrimary(primary: Color, onPrimary: Color, vararg surfaces: Color): Boolean =
+    contrast(primary, onPrimary) >= 4.5f && surfaces.all { contrast(primary, it) >= 4.5f }

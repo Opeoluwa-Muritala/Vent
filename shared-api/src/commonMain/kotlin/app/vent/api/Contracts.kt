@@ -86,6 +86,8 @@ import kotlinx.serialization.Serializable
 @Serializable data class UserPreferencesDto(
     val bookmarks: Set<String> = emptySet(),
     val preferences: Set<String> = emptySet(),
+    val reminders: Map<String, Long> = emptyMap(),
+    val ratings: Map<String, Int> = emptyMap(),
 )
 
 @Serializable data class CreateEventRequest(

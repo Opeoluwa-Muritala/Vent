@@ -6,6 +6,7 @@ from conftest import login
 from PIL import Image
 from sqlalchemy import select
 from test_events import setup_event
+
 from vent_backend.db import EventImage
 
 

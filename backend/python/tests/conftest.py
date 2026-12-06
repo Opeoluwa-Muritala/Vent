@@ -1,4 +1,5 @@
 import pytest
+
 from vent_backend import create_app
 from vent_backend.db import Base
 

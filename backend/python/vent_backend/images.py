@@ -10,7 +10,7 @@ from urllib.parse import urlsplit
 
 import boto3
 from botocore.config import Config
-from flask import Blueprint, abort, current_app
+from flask import Blueprint, abort, current_app, request
 from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import select
 
@@ -20,9 +20,16 @@ from .events import access, get
 from .validation import body
 
 images = Blueprint("images", __name__)
-MAX_ENCODED = 180_000
+MAX_SOURCE = 5 * 1024 * 1024
+MAX_ENCODED = ((MAX_SOURCE + 2) // 3) * 4
 MAX_PIXELS = 16_000_000
 URL_LIFETIME = 3600
+
+
+@images.before_request
+def image_upload_limit():
+    if request.method == "POST":
+        request.max_content_length = MAX_ENCODED + 1024
 
 
 def normalized_photo(encoded):
@@ -30,6 +37,8 @@ def normalized_photo(encoded):
         abort(400, description="Choose a smaller JPEG or PNG photo")
     try:
         raw = base64.b64decode(encoded, validate=True)
+        if len(raw) > MAX_SOURCE:
+            abort(413, description="Choose a JPEG or PNG no larger than 5 MiB")
         with warnings.catch_warnings():
             warnings.simplefilter("error", Image.DecompressionBombWarning)
             with Image.open(io.BytesIO(raw)) as image:
@@ -37,10 +46,10 @@ def normalized_photo(encoded):
                     abort(400, description="Choose a JPEG or PNG photo below 16 megapixels")
                 image.load()
                 photo = ImageOps.exif_transpose(image).convert("RGB")
-                photo.thumbnail((1280, 1280))
+                photo.thumbnail((1600, 1600))
                 output = io.BytesIO()
                 # Re-encode: strip metadata, appended content and active formats.
-                photo.save(output, format="JPEG", quality=85)
+                photo.save(output, format="JPEG", quality=80)
                 return output.getvalue()
     except (
         ValueError,

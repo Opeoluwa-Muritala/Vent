@@ -2,6 +2,8 @@
 
 Ticket integration work retains Flask, Neon Postgres, and Flyway-managed SQL migrations. Verification for this work excludes Gradle commands; deployment and pushes are outside its scope.
 
+Reference artifacts: [requirement matrix](docs/TICKET_PROVIDER_REQUIREMENT_MATRIX.md) and [operations guide](docs/TICKET_PROVIDER_OPERATIONS.md). The working plan, sprint log, and source PDF remain local review artifacts.
+
 Vent is a Kotlin Multiplatform conference companion for attendees, organizers, and event staff. Attendees browse sessions, manage their pass, choose seats, and join event activities. Organizers create events, invite attendees, manage schedules and seating, and run event operations.
 
 ## Screenshots

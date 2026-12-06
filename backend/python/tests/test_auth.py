@@ -1,6 +1,7 @@
 from conftest import login
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
 from vent_backend.db import OtpCode
 
 
@@ -14,6 +15,17 @@ def test_authentication_required_and_preferences_roundtrip(client, app):
         == 204
     )
     assert client.get("/api/v1/me/preferences", headers=headers).json["bookmarks"] == ["a"]
+    assert (
+        client.put(
+            "/api/v1/me/preferences",
+            headers=headers,
+            json={"bookmarks": ["a"], "preferences": [], "reminders": {"KEYNOTE": 123}, "ratings": {"KEYNOTE": 5}},
+        ).status_code
+        == 204
+    )
+    synced = client.get("/api/v1/me/preferences", headers=headers).json
+    assert synced["reminders"] == {"KEYNOTE": 123}
+    assert synced["ratings"] == {"KEYNOTE": 5}
     assert client.put("/api/v1/me/preferences", headers=headers, json={"role": "ORGANIZER"}).status_code == 400
 
 

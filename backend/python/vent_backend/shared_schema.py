@@ -285,10 +285,12 @@ class SessionSecret(Base):
 
 class Booking(Base):
     __tablename__ = "bookings"
+    # Legacy user uniqueness remains authoritative until the ticket booking switch.
     __table_args__ = (UniqueConstraint("session_id", "seat_id"), UniqueConstraint("session_id", "user_id"))
     id = Column(UUID, primary_key=True, default=uid)
     session_id = Column(UUID, ForeignKey("sessions.id"), nullable=False)
-    user_id = Column(UUID, ForeignKey("users.id"), nullable=False)
+    user_id = Column(UUID, ForeignKey("users.id"))
+    ticket_id = Column(UUID, ForeignKey("event_tickets.id"))
     seat_id = Column(UUID, ForeignKey("seats.id"), nullable=False)
     checked_in_at = Column(DateTime(timezone=True))
     checkin_device_id = Column(String(128))

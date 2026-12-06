@@ -1,5 +1,16 @@
 """Compatibility exports for the shared Flyway schema."""
 
+from .integration_models import (  # noqa: F401
+    EventAdmission,
+    EventSetup,
+    ImportPreview,
+    IntegrationJob,
+    ProviderConnection,
+    SessionMetadata,
+    StaffInvitation,
+    SyncRun,
+    WrappedState,
+)
 from .shared_schema import (  # noqa: F401
     Answer,
     AuditLog,
@@ -26,3 +37,4 @@ from .shared_schema import (  # noqa: F401
     instant,
     uid,
 )
+from .ticket_models import Ticket, TicketSource  # noqa: F401

@@ -4,6 +4,7 @@ from urllib.error import URLError
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+
 from vent_backend.db import OtpCode
 from vent_backend.email_service import deliver
 

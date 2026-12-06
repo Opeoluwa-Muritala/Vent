@@ -15,6 +15,7 @@ def create_app(config=None):
         DATABASE_URL=os.getenv("DATABASE_URL", ""),
         ALLOWED_ORIGINS=os.getenv("ALLOWED_ORIGINS", "").split(","),
         MAX_CONTENT_LENGTH=1024 * 1024,
+        TICKET_IDENTITY_ENABLED=os.getenv("TICKET_IDENTITY_ENABLED", "false").lower() == "true",
         EMAIL_SERVICE_URL=os.getenv("EMAIL_SERVICE_URL", "https://emailope.vercel.app/"),
     )
     app.config.update(config or {})
@@ -101,6 +102,20 @@ def create_app(config=None):
     from .images import images
 
     app.register_blueprint(images, url_prefix="/api/v1")
+    from .tickets import tickets
+
+    app.register_blueprint(tickets, url_prefix="/api/v1")
+    from .imports import imports
+    from .setup import setup_api
+
+    app.register_blueprint(imports, url_prefix="/api/v1")
+    app.register_blueprint(setup_api, url_prefix="/api/v1")
+    from .providers import providers
+
+    app.register_blueprint(providers, url_prefix="/api/v1")
+    from .admission import admission
+
+    app.register_blueprint(admission, url_prefix="/api/v1")
 
     @app.get("/api/v1/health")
     def health():

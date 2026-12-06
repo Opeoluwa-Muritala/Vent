@@ -27,6 +27,7 @@ from .db import (
     db,
     uid,
 )
+from .tickets import enabled as ticket_identity_enabled
 from .validation import body, email, number, text, timestamp
 
 api = Blueprint("events", __name__)
@@ -52,8 +53,14 @@ def access(event_id, roles=None):
 
 
 def session(identifier, roles=None, lock=False):
-    row = get(Session, identifier, lock)
+    row = get(Session, identifier)
     access(row.event_id, roles)
+    if lock and ticket_identity_enabled():
+        from .tickets import lock_event
+
+        lock_event(row.event_id)
+    if lock:
+        row = get(Session, identifier, True)
     return row
 
 
@@ -70,6 +77,11 @@ def schedule(data, checkin=False):
         abort(400, description="endsAt must follow startsAt")
     if checkin and timestamp(data["checkInClosesAt"]) <= timestamp(data["checkInOpensAt"]):
         abort(400, description="Invalid check-in window")
+    if checkin and ticket_identity_enabled():
+        from .setup import valid_window
+
+        if not valid_window(start, end, timestamp(data["checkInOpensAt"]), timestamp(data["checkInClosesAt"])):
+            abort(400, description="Check-in must open before start and close before end")
     return dict(data, title=text(data["title"]))
 
 
@@ -131,7 +143,7 @@ def halls(identifier):
 def session_attendees(identifier):
     row = session(identifier, ["ORGANIZER", "STAFF"])
     labels = {s["id"]: s["label"] for s in row.hall.payload["seats"]}
-    return [{"attendeeId": b.user_id, "seatLabel": labels.get(b.seat_id, ""), "checkedIn": bool(b.checked_in)}
+    return [{"attendeeId": b.ticket_id if ticket_identity_enabled() else b.user_id, "seatLabel": labels.get(b.seat_id, ""), "checkedIn": bool(b.checked_in)}
             for b in db().scalars(select(Booking).where(Booking.session_id == identifier))]
 
 
@@ -140,6 +152,24 @@ def session_attendees(identifier):
 def staff_checkin(identifier):
     row = session(identifier, ["ORGANIZER", "STAFF"], True)
     data = body(optional=["token", "attendeeId"])
+    if ticket_identity_enabled():
+        from .admission import outcome
+        from .db import Ticket
+        from .ticket_booking import record_checkin as ticket_checkin
+
+        if bool(data.get("token")) == bool(data.get("attendeeId")):
+            abort(400)
+        if data.get("token"):
+            result = outcome(row.event_id, text(data["token"], 4096))
+            if result["status"] not in {"VALID", "ALREADY_ADMITTED"}:
+                return dict(code="invalid_pass", message=result["message"], admission=result), 409
+            claims = decode(data["token"], "pass")
+            ticket = db().get(Ticket, claims["ticket"])
+        else:
+            ticket = db().get(Ticket, text(data["attendeeId"], 36))
+        if not ticket or ticket.event_id != row.event_id:
+            abort(404)
+        return ticket_checkin(row, ticket)
     if bool(data.get("token")) == bool(data.get("attendeeId")):
         abort(400)
     if data.get("token"):
@@ -249,7 +279,7 @@ def create_event():
     )
     if recent >= 5:
         abort(429, description="Event creation limit reached. Try again later")
-    event = Event(id=identifier, payload=data)
+    event = Event(id=identifier, payload=data, published=False)
     db().add(event)
     db().flush()
     db().add(Membership(event_id=event.id, user_id=g.user.id, role="ORGANIZER"))
@@ -278,6 +308,12 @@ def update_event(identifier):
     event.starts_at = timestamp(data["startsAt"])
     event.ends_at = timestamp(data["endsAt"])
     event.seed_argb = int(color(data["seedArgb"]), 16)
+    if data["published"] and ticket_identity_enabled():
+        from .setup import readiness
+
+        db().flush()
+        if not readiness(event)["ready"]:
+            abort(409, description="Complete event setup before publishing")
     event.published = data["published"]
     return event_dto(event)
 
@@ -300,6 +336,21 @@ def import_attendees(identifier):
     if not isinstance(data["attendees"], list) or not 1 <= len(data["attendees"]) <= 500:
         abort(400)
     result = []
+    if ticket_identity_enabled():
+        from .db import Ticket
+
+        for item in data["attendees"]:
+            if not isinstance(item, dict) or not {"name", "email"} <= item.keys() or set(item) - {"name", "email", "group", "needsAccessible"}:
+                abort(400)
+            address, name = email(item["email"]), text(item["name"], 120)
+            matches = db().scalars(select(Ticket).where(Ticket.event_id == identifier, Ticket.holder_email == address)).all()
+            if len(matches) > 1:
+                abort(409, description="Multiple tickets share this email; use ticket IDs in file import")
+            ticket = matches[0] if matches else Ticket(event_id=identifier, holder_name=name, holder_email=address, source="MANUAL")
+            db().add(ticket)
+            db().flush()
+            result.append({"id": ticket.id, "name": ticket.holder_name, "email": ticket.holder_email})
+        return result, 201
     for item in data["attendees"]:
         if not isinstance(item, dict) or not {"name", "email"} <= item.keys() or set(item) - {"name", "email", "group", "needsAccessible"}:
             abort(400)
@@ -325,6 +376,14 @@ def import_attendees(identifier):
 @protected
 def attendees(identifier):
     access(identifier, ["ORGANIZER", "STAFF"])
+    if ticket_identity_enabled():
+        from .db import Ticket
+
+        member = db().get(Membership, (identifier, g.user.id))
+        if member.role == "STAFF":
+            abort(403, description="Use admission search for ticket lookup")
+        return [{"id": ticket.id, "name": ticket.holder_name, "email": ticket.holder_email or ""}
+                for ticket in db().scalars(select(Ticket).where(Ticket.event_id == identifier))]
     users = db().scalars(
         select(User).join(Membership).where(Membership.event_id == identifier, Membership.role == "ATTENDEE")
     ).all()
@@ -456,6 +515,10 @@ def seat_snapshot(identifier):
 @protected
 def preview(identifier):
     row = session(identifier, ["ORGANIZER"], True)
+    if ticket_identity_enabled():
+        from .ticket_booking import preview as ticket_preview
+
+        return ticket_preview(row)
     ids = body(["attendeeIds"])["attendeeIds"]
     if (
         not isinstance(ids, list)
@@ -510,6 +573,10 @@ def preview(identifier):
 @protected
 def commit(identifier):
     row = session(identifier, ["ORGANIZER"], True)
+    if ticket_identity_enabled():
+        from .ticket_booking import commit as ticket_commit
+
+        return ticket_commit(row)
     data = body(["previewId", "baseVersion"])
     value = db().scalar(
         select(AuditLog)
@@ -603,10 +670,16 @@ def record_checkin(row, user_id):
 @protected
 def checkin(identifier):
     row = session(identifier, lock=True)
-    data = body(["token", "deviceId", "clientTimestamp"])
+    data = body(["token", "deviceId", "clientTimestamp"], ["ticketId"])
     text(data["deviceId"], 128, 8)
     timestamp(data["clientTimestamp"])
     kind = verify_checkin_code(row, text(data["token"], 4096))
+    if ticket_identity_enabled():
+        from .ticket_booking import record_checkin as ticket_checkin
+        from .ticket_booking import ticket_for_user
+
+        ticket = ticket_for_user(row.event_id, g.user.id, data.get("ticketId"))
+        return ticket_checkin(row, ticket)
     # Persist the same metadata fields used by the shared bookings schema.
     booking = db().scalar(select(Booking).where(Booking.session_id == row.id, Booking.user_id == g.user.id))
     if booking:
@@ -622,6 +695,11 @@ def manual_checkin(identifier):
     booking = db().scalar(select(Booking).where(Booking.id == code, Booking.session_id == identifier))
     if not booking:
         abort(404)
+    if ticket_identity_enabled():
+        from .db import Ticket
+        from .ticket_booking import record_checkin as ticket_checkin
+
+        return ticket_checkin(row, get(Ticket, booking.ticket_id))
     return record_checkin(row, booking.user_id)
 
 
@@ -630,6 +708,13 @@ def manual_checkin(identifier):
 def attendee_pass(identifier):
     access(identifier)
     event = get(Event, identifier)
+    if ticket_identity_enabled():
+        from .admission import issue_pass, selected_ticket
+
+        ticket = selected_ticket(identifier)
+        if ticket is None:
+            return {"code": "ticket_selection_required", "message": "Choose a ticket to view its pass"}, 409
+        return issue_pass(ticket)
     return {
         "token": signed({"event": identifier, "sub": g.user.id}, "pass", 300),
         "expiresAt": datetime.fromtimestamp(time.time() + 300, timezone.utc).isoformat(),
@@ -642,6 +727,11 @@ def attendee_pass(identifier):
 @protected
 def verify_pass(identifier):
     access(identifier, ["ORGANIZER", "STAFF"])
+    if ticket_identity_enabled():
+        from .admission import outcome, staff_event
+
+        staff_event(identifier)
+        return outcome(identifier, text(body(["token"])["token"], 4096))
     claims = decode(text(body(["token"])["token"], 4096), "pass")
     if claims.get("event") != identifier or not db().get(Membership, (identifier, claims.get("sub"))):
         abort(400)
@@ -724,7 +814,7 @@ def results(identifier):
 
 
 def progress(event_id, user_id):
-    attendance = len(
+    attendance = len(set(b.session_id for b in (
         db()
         .scalars(
             select(Booking)
@@ -732,7 +822,7 @@ def progress(event_id, user_id):
             .where(Session.event_id == event_id, Booking.user_id == user_id, Booking.checked_in_at.is_not(None))
         )
         .all()
-    )
+    )))
     answers = len(
         db()
         .scalars(select(Answer).join(Poll).join(Session).where(Session.event_id == event_id, Answer.user_id == user_id))
@@ -845,6 +935,12 @@ def rankings(identifier):
 @protected
 def wrapped(identifier):
     access(identifier)
+    if ticket_identity_enabled():
+        from .db import WrappedState
+
+        generation = db().get(WrappedState, identifier)
+        if not generation or generation.state != "GENERATED":
+            return {"code": "wrapped_pending", "message": "Your event Wrapped is not ready yet"}, 409
     values = progress(identifier, g.user.id)
     quests = quest_dtos(identifier, g.user.id)
     rank = next(v for v in leaderboard(identifier) if v["isCurrentUser"])
@@ -863,6 +959,14 @@ def generate_wrapped(identifier):
     access(identifier, ["ORGANIZER"])
     for member in db().scalars(select(Membership).where(Membership.event_id == identifier).with_for_update()):
         quest_dtos(identifier, member.user_id, True)
+    if ticket_identity_enabled():
+        from .db import WrappedState
+
+        state = db().get(WrappedState, identifier)
+        if not state:
+            state = WrappedState(event_id=identifier)
+            db().add(state)
+        state.state, state.generated_at = "GENERATED", datetime.now(timezone.utc)
     return "", 202
 
 

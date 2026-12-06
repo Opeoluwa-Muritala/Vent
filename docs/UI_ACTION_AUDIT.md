@@ -15,7 +15,7 @@ The routed Compose UI now uses server-confirmed operations instead of placeholde
 - CSV import parses quoted values, allows real column mapping, and reports invalid rows and duplicates. Group and accessibility values are submitted and stored.
 - Session creation submits check-in opening/closing times, venue selection, and speaker. Existing halls are reused by name.
 - Poll creation, voting, pause/resume, closing, and results use the API. Visible poll results refresh every second without an explanatory refresh label. Polling is cancelled when leaving the relevant screen.
-- Notifications request platform permission. Profile activity displays recorded activity. Directions use the attendee's assigned seat and actual layout instead of fixed C4 instructions.
+- Notifications request platform permission. Profile activity and personal settings sync through the authenticated preferences endpoint, with local pending changes replayed after reconnect. Directions use the attendee's assigned seat and actual layout instead of fixed C4 instructions.
 - Recap generation uses the API, and attendee recap totals use returned data.
 - Obsolete setup/theme surfaces delegate to the maintained setup screen. Informational speaker chips no longer advertise an empty click action.
 
@@ -25,7 +25,7 @@ Python regression tests cover event isolation, staff authorization, signed-pass 
 
 The final focused Python run passed all seven tests. Ruff and whitespace checks passed. An earlier full Python run had 39 passing tests and one failure in `test_refresh_rotation_keeps_one_session_and_logout_releases_its_slot`; that authentication-refresh failure is outside the UI-action implementation.
 
-Gradle was stopped at the user's request and must not be run without a new instruction. Kotlin compilation, instrumented UI tests, and physical-camera verification remain unverified in this change. The added operations target the active Flask backend; the legacy Ktor service does not implement the new endpoints.
+Gradle was stopped at the user's request and must not be run without a new instruction. Kotlin compilation, instrumented UI tests, and physical-camera verification remain unverified in this change. Offline changes now remain locally available and sync through the preferences endpoint when the authenticated backend reconnects. The added operations target the active Flask backend; the legacy Ktor service does not implement the new endpoints.
 
 ## UI review
 
@@ -38,3 +38,4 @@ Gradle was stopped at the user's request and must not be run without a new instr
 | Check-in light/dark state previews | Added; rendering unverified |
 | Kotlin build, lint, and instrumented tests | Not run: user instruction |
 | Camera permission, hardware torch, and QR scan on devices | Requires device verification |
+

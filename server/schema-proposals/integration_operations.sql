@@ -1,0 +1,3 @@
+-- Already present in Neon (verified against information_schema and pg_indexes).
+-- Do not run CREATE TABLE statements against live data. The ORM mappings in
+-- backend/python/vent_backend/integration_models.py are their compatibility contract.

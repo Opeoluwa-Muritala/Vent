@@ -19,6 +19,8 @@ internal fun ventTypography(): Typography {
         ComposeResourceFont(Res.font.inter_variable, FontWeight.SemiBold),
         ComposeResourceFont(Res.font.inter_variable, FontWeight.Bold),
     )
+    // JetBrains Mono is represented by the platform monospace family here so
+    // every target can render ticket IDs without shipping a second binary font.
     return Typography(
         displayLarge = TextStyle(fontFamily = ventFontFamily, fontWeight = FontWeight.Bold, fontSize = 38.sp, lineHeight = 44.sp, letterSpacing = (-0.5).sp),
         displayMedium = TextStyle(fontFamily = ventFontFamily, fontWeight = FontWeight.Bold, fontSize = 34.sp, lineHeight = 40.sp, letterSpacing = (-0.5).sp),
@@ -40,7 +42,7 @@ internal fun ventTypography(): Typography {
 
 val Typography.codePin: TextStyle
     get() = TextStyle(
-        fontFamily = displaySmall.fontFamily,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Bold,
         fontSize = 24.sp,
         letterSpacing = 12.sp,
@@ -49,7 +51,7 @@ val Typography.codePin: TextStyle
 
 val Typography.codePinPlaceholder: TextStyle
     get() = TextStyle(
-        fontFamily = displaySmall.fontFamily,
+        fontFamily = FontFamily.Monospace,
         fontWeight = FontWeight.Normal,
         fontSize = 24.sp,
         letterSpacing = 12.sp,

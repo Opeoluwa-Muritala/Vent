@@ -5,6 +5,7 @@ from conftest import login
 from sqlalchemy import event as sql_event
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+
 from vent_backend.db import Event, Membership, User
 
 

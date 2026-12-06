@@ -1,4 +1,5 @@
 import pytest
+
 import vent_backend
 from vent_backend import create_app
 from vent_backend.db import Base
@@ -35,7 +36,7 @@ def test_wsgi_entrypoint_starts_and_answers_browser_preflight(app, monkeypatch):
     assert response.headers["Access-Control-Allow-Origin"] == "http://localhost:8080"
 
 
-def test_models_use_existing_shared_tables_only():
+def test_models_include_shared_and_ticket_integration_tables():
     expected = {
         "users",
         "events",
@@ -57,6 +58,17 @@ def test_models_use_existing_shared_tables_only():
         "audit_log",
         "points_ledger",
         "event_images",
+        "event_tickets",
+        "ticket_sources",
+        "import_previews",
+        "provider_connections",
+        "integration_jobs",
+        "sync_runs",
+        "event_admissions",
+        "staff_invitations",
+        "event_setup",
+        "session_metadata",
+        "wrapped_generation",
     }
     assert set(Base.metadata.tables) == expected
     assert not any(name.startswith("vent_py_") for name in Base.metadata.tables)

@@ -89,7 +89,10 @@ def protected(function):
         if sid and (
             not g.refresh_reference
             or g.refresh_reference.user_id != identifier
-            or g.refresh_reference.revoked_at is not None
+            # Rotation revokes the refresh credential, while the already-issued
+            # short-lived access token remains valid. Logout has no replacement
+            # and therefore revokes the access token immediately.
+            or (g.refresh_reference.revoked_at is not None and g.refresh_reference.replaced_by is None)
             or instant(g.refresh_reference.expires_at) <= datetime.now(timezone.utc)
         ):
             abort(401)
@@ -228,7 +231,9 @@ def request_otp():
     if intent == "ORGANIZER":
         db().add(AuditLog(action="ORGANIZER_SIGNUP_OTP", resource_type="otp", resource_id=otp.id, payload={}))
     registered = db().scalar(select(User.id).where(func.lower(User.email) == address))
-    if registered or intent == "ORGANIZER":
+    from .tickets import has_invitation
+
+    if registered or intent == "ORGANIZER" or has_invitation(address):
         send_code(address, code)
     return {"expiresInSeconds": 600, "resendAfterSeconds": 30}, 202
 
@@ -260,11 +265,16 @@ def verify_otp():
         signup = db().scalar(
             select(AuditLog.id).where(AuditLog.action == "ORGANIZER_SIGNUP_OTP", AuditLog.resource_id == otp.id)
         )
-        if not signup:
+        from .tickets import has_invitation
+
+        if not signup and not has_invitation(address):
             abort(403, description="Ask your event organizer to add this email")
         user = User(email=address, name=address.split("@")[0])
         db().add(user)
         db().flush()
+    from .tickets import link_verified_holder
+
+    link_verified_holder(user)
     try:
         return token_response(tokens(user))
     except SessionLimitReached:
@@ -317,12 +327,22 @@ def me():
 def preferences():
     if request.method == "GET":
         return g.user.preferences
-    data = body([], ["bookmarks", "preferences"])
+    data = body([], ["bookmarks", "preferences", "reminders", "ratings"])
     result = {}
-    for key in ("bookmarks", "preferences"):
+    for key in ("bookmarks", "preferences", "reminders", "ratings"):
         values = data.get(key, [])
-        if not isinstance(values, list) or len(values) > 200:
-            abort(400)
-        result[key] = sorted(set(text(v, 200) for v in values))
+        if key in ("reminders", "ratings"):
+            if values == []:
+                values = {}
+            if not isinstance(values, dict) or len(values) > 200:
+                abort(400)
+            try:
+                result[key] = {text(k, 80): int(v) for k, v in values.items()}
+            except (TypeError, ValueError):
+                abort(400)
+        else:
+            if not isinstance(values, list) or len(values) > 200:
+                abort(400)
+            result[key] = sorted(set(text(v, 200) for v in values))
     g.user.preferences = result
     return "", 204

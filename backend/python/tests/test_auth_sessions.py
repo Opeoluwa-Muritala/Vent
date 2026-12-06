@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 from conftest import login
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
+
 from vent_backend.db import OtpCode, RefreshToken
 
 

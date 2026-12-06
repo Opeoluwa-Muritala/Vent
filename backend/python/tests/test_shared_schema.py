@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session as DatabaseSession
+
 from vent_backend.db import Event, Hall, Membership, OtpCode, Poll, RefreshToken, Seat, Session, SessionSecret, User
 
 USER = "50000000-0000-0000-0000-000000000001"

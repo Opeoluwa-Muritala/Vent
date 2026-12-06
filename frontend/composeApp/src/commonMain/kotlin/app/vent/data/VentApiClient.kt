@@ -24,6 +24,14 @@ class SignInCodeRejected(
 ) : RuntimeException()
 
 interface VentApi {
+    suspend fun providers(): List<ProviderDefinitionDto> = error("Provider registry is unavailable")
+    suspend fun eventConnections(eventId: String): List<ProviderConnectionDto> = error("Connections are unavailable")
+    suspend fun importPreview(eventId: String, kind: String, fileName: String, content: ByteArray): ImportPreviewDto = error("File import is unavailable")
+    suspend fun confirmImport(eventId: String, previewId: String, revision: Int): ImportResultDto = error("File import is unavailable")
+    suspend fun eventSetup(eventId: String): EventSetupDto = error("Event setup is unavailable")
+    suspend fun updateEventSetup(eventId: String, request: UpdateSetupRequest): EventSetupDto = error("Event setup is unavailable")
+    suspend fun ticketPass(eventId: String, ticketId: String): TicketPassDto = error("Ticket pass is unavailable")
+    suspend fun admission(eventId: String, token: String, admit: Boolean): AdmissionOutcomeDto = error("Admission is unavailable")
     suspend fun sessionPolls(sessionId: String): List<PollDto> = error("Polls are unavailable")
     suspend fun createPoll(sessionId: String, request: CreatePollRequest): PollDto = error("Poll creation is unavailable")
     suspend fun setPollStatus(pollId: String, status: String): Unit = error("Poll control is unavailable")
@@ -134,6 +142,15 @@ class VentApiClient(
             }
         },
 ) : VentApi {
+    override suspend fun providers(): List<ProviderDefinitionDto> = authorizedGet("/api/v1/providers")
+    override suspend fun eventConnections(eventId: String): List<ProviderConnectionDto> = authorizedGet("/api/v1/events/$eventId/connections")
+    override suspend fun eventSetup(eventId: String): EventSetupDto = authorizedGet("/api/v1/events/$eventId/setup")
+    override suspend fun updateEventSetup(eventId: String, request: UpdateSetupRequest): EventSetupDto =
+        authorizedPut("/api/v1/events/$eventId/setup", request).body()
+    override suspend fun ticketPass(eventId: String, ticketId: String): TicketPassDto =
+        authorizedGet("/api/v1/events/$eventId/tickets/$ticketId/pass")
+    override suspend fun admission(eventId: String, token: String, admit: Boolean): AdmissionOutcomeDto =
+        authorizedPost("/api/v1/events/$eventId/admission/${if (admit) "admit" else "validate"}", mapOf("token" to token)).body()
     override suspend fun sessionPolls(sessionId: String): List<PollDto> = authorizedGet("/api/v1/sessions/$sessionId/polls")
     override suspend fun createPoll(sessionId: String, request: CreatePollRequest): PollDto = authorizedPost("/api/v1/sessions/$sessionId/polls", request).body()
     override suspend fun setPollStatus(pollId: String, status: String) { authorizedPost("/api/v1/polls/$pollId/status", mapOf("status" to status)) }
@@ -434,6 +451,16 @@ class VentApiClient(
             }
         check(response.status.isSuccess()) { "Request failed" }
         return response.body()
+    }
+
+    private suspend inline fun <reified T> authorizedPut(path: String, payload: T): HttpResponse {
+        return withSession { accessToken ->
+            client.put("$baseUrl$path") {
+                bearerAuth(accessToken)
+                contentType(ContentType.Application.Json)
+                setBody(payload)
+            }
+        }
     }
 
     private suspend fun withSession(request: suspend (String) -> HttpResponse): HttpResponse {

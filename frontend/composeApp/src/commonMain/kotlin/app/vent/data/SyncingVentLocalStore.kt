@@ -48,6 +48,8 @@ internal class SyncingVentLocalStore(
                             latest.settings.copy(
                                 bookmarks = remote.bookmarks,
                                 preferences = remote.preferences,
+                                reminders = remote.reminders.mapNotNull { (key, value) -> runCatching { SummitSession.valueOf(key) to value }.getOrNull() }.toMap(),
+                                sessionRatings = remote.ratings.mapNotNull { (key, value) -> runCatching { SummitSession.valueOf(key) to value }.getOrNull() }.toMap(),
                                 preferencesPendingSync = false,
                             ),
                     ),
@@ -63,5 +65,10 @@ internal class SyncingVentLocalStore(
         updates.emit(state.copy(settings = state.settings.copy(preferencesPendingSync = false)))
     }
 
-    private fun VentLocalState.preferences() = UserPreferencesDto(settings.bookmarks, settings.preferences)
+    private fun VentLocalState.preferences() = UserPreferencesDto(
+        bookmarks = settings.bookmarks,
+        preferences = settings.preferences,
+        reminders = settings.reminders.mapKeys { it.key.name },
+        ratings = settings.sessionRatings.mapKeys { it.key.name },
+    )
 }
