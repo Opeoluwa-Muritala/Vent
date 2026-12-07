@@ -39,7 +39,7 @@ import kotlinx.serialization.json.JsonObject
 @Serializable data class AdmissionSearchDto(
     val id: String, val holderName: String, val ticketType: String, val status: String, val admittedAt: String? = null,
 )
-@Serializable data class StaffInvitationDto(val id: String, val token: String, val email: String, val expiresAt: String)
+@Serializable data class StaffInvitationDto(val id: String, val token: String = "", val email: String, val expiresAt: String)
 @Serializable data class IntegrationJobDto(
     val id: String, val state: String, val progress: Int, val attempts: Int,
     val result: JsonObject? = null, val errorCode: String? = null,

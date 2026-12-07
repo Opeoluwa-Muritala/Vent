@@ -29,6 +29,8 @@ interface VentApi {
     suspend fun importPreview(eventId: String, kind: String, fileName: String, content: ByteArray): ImportPreviewDto = error("File import is unavailable")
     suspend fun confirmImport(eventId: String, previewId: String, revision: Int): ImportResultDto = error("File import is unavailable")
     suspend fun eventSetup(eventId: String): EventSetupDto = error("Event setup is unavailable")
+    suspend fun inviteStaff(eventId: String, email: String): StaffInvitationDto = error("Staff invitations are unavailable")
+    suspend fun acceptStaffInvitation(token: String): EventMembershipDto = error("Staff invitations are unavailable")
     suspend fun updateEventSetup(eventId: String, request: UpdateSetupRequest): EventSetupDto = error("Event setup is unavailable")
     suspend fun ticketPass(eventId: String, ticketId: String): TicketPassDto = error("Ticket pass is unavailable")
     suspend fun admission(eventId: String, token: String, admit: Boolean): AdmissionOutcomeDto = error("Admission is unavailable")
@@ -145,6 +147,10 @@ class VentApiClient(
     override suspend fun providers(): List<ProviderDefinitionDto> = authorizedGet("/api/v1/providers")
     override suspend fun eventConnections(eventId: String): List<ProviderConnectionDto> = authorizedGet("/api/v1/events/$eventId/connections")
     override suspend fun eventSetup(eventId: String): EventSetupDto = authorizedGet("/api/v1/events/$eventId/setup")
+    override suspend fun inviteStaff(eventId: String, email: String): StaffInvitationDto =
+        authorizedPost("/api/v1/events/$eventId/staff-invitations", mapOf("email" to email)).body()
+    override suspend fun acceptStaffInvitation(token: String): EventMembershipDto =
+        authorizedPost("/api/v1/staff-invitations/accept", mapOf("token" to token)).body()
     override suspend fun updateEventSetup(eventId: String, request: UpdateSetupRequest): EventSetupDto =
         authorizedPut("/api/v1/events/$eventId/setup", request).body()
     override suspend fun ticketPass(eventId: String, ticketId: String): TicketPassDto =

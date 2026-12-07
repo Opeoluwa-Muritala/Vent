@@ -457,6 +457,7 @@ private fun SetupOperations(
     var title by rememberSaveable(ui.eventTitle) { mutableStateOf(ui.eventTitle) }
     var previewSeed by rememberSaveable(ui.eventAccent) { mutableStateOf(ui.eventAccent) }
     var previewReady by rememberSaveable { mutableStateOf(false) }
+    var staffEmail by rememberSaveable { mutableStateOf("") }
     val agendaPicker = rememberAttendeeFilePicker { content ->
         if (content != null) dispatch(VentAction.SaveAgendaDraft(parseLocalAgenda(content)))
     }
@@ -505,6 +506,26 @@ private fun SetupOperations(
                         Button({ dispatch(VentAction.SyncAgendaDraft) }, Modifier.fillMaxWidth(), enabled = draft.pendingSync && !ui.operationBusy) { Text("Review and sync agenda") }
                     }
                     TextButton({ dispatch(VentAction.ClearAgendaDraft) }, enabled = !ui.operationBusy) { Text("Discard local agenda") }
+                }
+            }
+            OpsCard {
+                OpsHeading(Icons.Outlined.Badge, "Staff access")
+                Text("Invite trusted staff to verify passes and manage entrance check-in. They are activated automatically after verifying this email with OTP.", style = MaterialTheme.typography.bodyMedium)
+                OutlinedTextField(
+                    value = staffEmail,
+                    onValueChange = { staffEmail = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Staff email") },
+                    singleLine = true,
+                )
+                Button(
+                    onClick = { dispatch(VentAction.InviteStaff(staffEmail)) },
+                    modifier = Modifier.fillMaxWidth().height(space.action),
+                    enabled = staffEmail.contains("@") && !ui.operationBusy,
+                ) { Text("Invite staff") }
+                ui.staffInvitation?.let { invitation ->
+                    Text("Staff access invited for ${invitation.email}.", style = MaterialTheme.typography.labelLarge)
+                    Text("They should sign in with this exact email. The invitation expires ${invitation.expiresAt}.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
             OpsCard {

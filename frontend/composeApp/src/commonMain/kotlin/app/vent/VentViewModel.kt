@@ -73,6 +73,7 @@ data class VentUiState(
     val recap: app.vent.api.WrappedCardDto? = null,
     val operationBusy: Boolean = false,
     val operationError: String? = null,
+    val staffInvitation: app.vent.api.StaffInvitationDto? = null,
     val scanResult: app.vent.api.CheckInResponse? = null,
     val attendeeRecords: List<EventAttendeeDto> = emptyList(),
     val halls: List<app.vent.api.HallDto> = emptyList(),
@@ -128,6 +129,7 @@ sealed interface VentAction {
     data object CommitAssignments : VentAction
     data object GenerateWrapped : VentAction
     data class ImportAttendees(val items: List<app.vent.api.ImportEventAttendee>) : VentAction
+    data class InviteStaff(val email: String) : VentAction
     data class PreviewEventAccent(
         val argb: Int?,
     ) : VentAction
@@ -859,6 +861,12 @@ class VentViewModel(
                     screen = if (response.pointsAwarded == 0) VentScreen.DUPLICATE else VentScreen.CONFIRMED) }
             }
             is VentAction.ImportAttendees -> importAttendees(intent.items)
+            is VentAction.InviteStaff -> if (before.role == Role.ORGANIZER && intent.email.contains("@")) {
+                remoteOperation { service ->
+                    val invitation = service.inviteStaff(eventId, intent.email.trim())
+                    mutableState.update { it.copy(staffInvitation = invitation, message = "Staff invitation created. Copy the token before leaving this screen.") }
+                }
+            }
             VentAction.ResetScan -> mutableState.update { it.copy(scanResult = null, operationError = null) }
             is VentAction.StaffCheckIn -> if (before.role in setOf(Role.ORGANIZER, Role.STAFF)) remoteOperation { service ->
                 mutableState.update { it.copy(scanResult = null) }

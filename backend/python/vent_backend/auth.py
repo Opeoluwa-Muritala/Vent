@@ -12,7 +12,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, make_response, requ
 from sqlalchemy import func, select, update
 from sqlalchemy import text as sql_text
 
-from .db import AuditLog, Membership, OtpCode, RefreshToken, User, db, instant
+from .db import AuditLog, Membership, OtpCode, RefreshToken, StaffInvitation, User, db, instant
 from .validation import body, email, text
 
 auth = Blueprint("auth", __name__)
@@ -292,6 +292,26 @@ def verify_otp():
     from .tickets import link_verified_holder
 
     link_verified_holder(user)
+    # Staff invitations are bound to the verified email. Completing OTP
+    # verification accepts every still-valid invitation for that address;
+    # staff never need to copy a token into the client.
+    pending_staff = db().scalars(
+        select(StaffInvitation)
+        .where(
+            StaffInvitation.email == address,
+            StaffInvitation.accepted_at.is_(None),
+            StaffInvitation.revoked_at.is_(None),
+            StaffInvitation.expires_at > now,
+        )
+        .with_for_update()
+    ).all()
+    for invitation in pending_staff:
+        membership = db().get(Membership, (invitation.event_id, user.id))
+        if membership is None:
+            db().add(Membership(event_id=invitation.event_id, user_id=user.id, role="STAFF"))
+        elif membership.role != "STAFF":
+            continue
+        invitation.accepted_at = now
     try:
         return token_response(tokens(user))
     except SessionLimitReached:

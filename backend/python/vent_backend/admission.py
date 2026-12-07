@@ -140,7 +140,9 @@ def invite_staff(event_id):
     db().add(row)
     db().flush()
     # Shown once to the organizer; no automatic external messaging.
-    return dict(id=row.id, token=raw, email=address, expiresAt=iso(row.expires_at)), 201
+    # Acceptance is linked to the verified email; invitation credentials never
+    # need to be returned to or entered on a client.
+    return dict(id=row.id, email=address, expiresAt=iso(row.expires_at)), 201
 
 
 @admission.delete("/events/<event_id>/staff-invitations/<identifier>")

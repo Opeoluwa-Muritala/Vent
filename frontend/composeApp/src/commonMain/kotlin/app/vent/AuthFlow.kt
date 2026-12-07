@@ -14,6 +14,7 @@ import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -279,6 +280,7 @@ class AuthViewModel(
             }
         }
     }
+
 
     suspend fun refreshSelectedMembership() {
         val selected = state.value.selectedEvent ?: return
