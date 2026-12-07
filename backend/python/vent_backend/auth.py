@@ -118,7 +118,24 @@ def tokens(user, previous=None):
     if previous:
         active_sessions = active_sessions.where(RefreshToken.id != previous.id)
     if db().scalar(active_sessions) >= MAX_ACTIVE_SESSIONS:
-        raise SessionLimitReached
+        # A new verified login takes precedence. Revoke the oldest active
+        # refresh session so the newly verified device can enter immediately.
+        # The row lock above serializes concurrent logins for this account.
+        oldest_query = select(RefreshToken).where(
+            RefreshToken.user_id == user.id,
+            RefreshToken.revoked_at.is_(None),
+            RefreshToken.expires_at > now,
+        )
+        if previous:
+            oldest_query = oldest_query.where(RefreshToken.id != previous.id)
+        oldest = db().scalar(
+            oldest_query
+            .order_by(RefreshToken.created_at.asc())
+            .limit(1)
+            .with_for_update()
+        )
+        if oldest:
+            oldest.revoked_at = now
     refresh = secrets.token_urlsafe(48)
     row = RefreshToken(
         user_id=user.id, token_hash=hashlib.sha256(refresh.encode()).hexdigest(), expires_at=now + timedelta(days=30)

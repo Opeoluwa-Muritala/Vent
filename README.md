@@ -1,114 +1,158 @@
 # Vent
 
-Ticket integration work retains Flask, Neon Postgres, and Flyway-managed SQL migrations. Verification for this work excludes Gradle commands; deployment and pushes are outside its scope.
+Vent is a Kotlin Multiplatform event companion for attendees, organizers, and
+event staff. It is the KotlinConf KMP COMP project: one shared Compose client
+for Android, iOS, and Web backed by a Flask API and Neon PostgreSQL.
 
-Reference artifacts: [requirement matrix](docs/TICKET_PROVIDER_REQUIREMENT_MATRIX.md) and [operations guide](docs/TICKET_PROVIDER_OPERATIONS.md). The working plan, sprint log, and source PDF remain local review artifacts.
+## Product
 
-Vent is a Kotlin Multiplatform conference companion for attendees, organizers, and event staff. Attendees browse sessions, manage their pass, choose seats, and join event activities. Organizers create events, invite attendees, manage schedules and seating, and run event operations.
+- Attendees join invited events, browse sessions, choose seats, view a
+  scrollable digital pass, and answer polls or quizzes.
+- Organizers configure event dates and venue details, import attendees and
+  agendas, create sessions and halls, design seating, and publish layouts.
+- Staff verify attendee QR passes and admit attendees without access to event
+  settings or provider credentials.
+- Draft agenda and seating changes are saved locally first and synchronized
+  when the online API is available.
 
-## Screenshots
+## Architecture
 
-The images below are reference artboards captured from the supplied redesign bundle. They describe the target UI; they are not screenshots of a freshly built app. The redesign includes attendee and organizer flows across phone and desktop layouts.
+```text
+Compose Multiplatform client -- HTTPS JSON (/api/v1) --> Flask API
+                                                               |
+                                                               v
+                                                        Neon PostgreSQL
+                                                               ^
+                                                               |
+                                                   Flyway migrations (server/)
+```
 
-| Login on mobile | Organizer attendee list on mobile | Organizer attendee list on desktop |
-| --- | --- | --- |
-| ![Vent login redesign reference](docs/images/login-reference-mobile.png) | ![Vent organizer attendee list mobile reference](docs/images/attendees-reference-mobile.png) | ![Vent organizer attendee list desktop reference](docs/images/attendees-reference-desktop.png) |
+The active API is `backend/python`. It uses the existing Neon database and the
+schema owned by Flyway migrations in `server`. Shared request/response types
+live in `shared-api`; shared domain models live in `shared-domain`. The client
+does not display raw backend URLs, response bodies, provider credentials, or
+exception diagnostics.
 
-### Actual app capture
+## Repository layout
 
-This is a screenshot captured directly from the installed Vent Android app on the connected device on 2026-12-02. It is separate from the reference artboards above. A deployed web capture is not included yet.
-
-![Vent Android login screen captured from the running app](docs/images/actual/android-login.png)
-
-The full screen inventory, design tokens, and adaptive layout notes are in [the redesign implementation guide](docs/VENT_REDESIGN.md).
-
-## Platforms and features
-
-| Platform | UI | Authentication persistence | API |
-| --- | --- | --- | --- |
-| Android | Compose Multiplatform | Refresh token encrypted with Android Keystore | `https://vent-zeta-dun.vercel.app` by default |
-| iOS | Compose Multiplatform framework hosted by SwiftUI | Refresh token in Keychain | `https://vent-zeta-dun.vercel.app` |
-| Web | Kotlin/Wasm | HttpOnly refresh cookie, when the browser accepts the configured cross-site cookie | `https://vent-zeta-dun.vercel.app` by default |
-
-Access tokens are short-lived. The API rotates refresh tokens and invalidates each replaced token. Sign out revokes the current refresh session. Organizer signup is email-verified; organizer permissions are scoped to events they create. An organizer can add attendees to an event by email or CSV. The app loads that attendee list from the API, and attendees must be invited before they can sign in to the event.
+| Path | Purpose |
+| --- | --- |
+| `frontend/composeApp` | Shared Compose Multiplatform application |
+| `frontend/androidApp` | Android application host |
+| `frontend/iosApp` | SwiftUI host for the shared iOS framework |
+| `backend/python` | Flask API and backend tests |
+| `shared-api` | Serializable API contracts |
+| `shared-domain` | Shared domain models |
+| `server` | Ktor compatibility service and Flyway migrations |
+| `docs` | Design, operations, API, and ticket-integration documentation |
 
 ## Requirements
 
-- JDK 17 or newer supported by the committed Gradle and Android Gradle Plugin versions. Gradle uses `JAVA_HOME` or `PATH`; the project does not pin a single JDK release.
-- Android SDK Platform 37 for Android builds.
-- Xcode and an iOS simulator for the iOS framework target.
-- A current Chrome, Edge, Firefox, or Safari browser for the WebAssembly target.
+- JDK 17 or newer
+- Android SDK Platform 37 for Android builds
+- Xcode and an iOS simulator for iOS builds
+- Current Chrome, Edge, Firefox, or Safari for WebAssembly
+- Python 3.13 for backend development
 
-Clone the repository and use the included Gradle wrapper:
+## Configure the online backend
 
-```sh
-git clone https://github.com/Opeoluwa-Muritala/Vent.git
-cd Vent
+Android and iOS use an HTTPS API origin. Set it before compiling:
+
+```powershell
+$env:VENT_MOBILE_BACKEND_URL = "https://your-api.example.com"
 ```
 
-Windows PowerShell uses `.gradlew.bat`; macOS and Linux use `./gradlew`.
+Alternatively, add this to the uncommitted `local.properties` file:
 
-## Run on Android
+```properties
+VENT_MOBILE_BACKEND_URL=https://your-api.example.com
+```
 
-Connect an Android 14 or newer device or start an API 34 or newer emulator, then run:
+The Web build uses `BACKEND_URL`. HTTP is accepted only for loopback local
+development. The deployed health endpoint is `/api/v1/health` and should return
+`{"status":"ok"}`. The Flask API requires a Neon `DATABASE_URL`, `JWT_SECRET`,
+and configured `ALLOWED_ORIGINS`; see [backend setup](backend/python/README.md).
+
+## Run Android
+
+Connect an Android 14+ phone or start an API 34+ emulator:
 
 ```powershell
 .\gradlew.bat :androidApp:installDebug
 ```
 
-The Android client uses the production API URL by default. To point a development build at another HTTPS API origin, set `VENT_MOBILE_BACKEND_URL` in Gradle properties or the environment. A loopback HTTP URL is accepted only for local development.
+If OTP requests reach the server but the app does not advance, confirm the
+build received `VENT_MOBILE_BACKEND_URL` or the matching `local.properties`
+entry, then reinstall the app so the generated backend configuration is
+refreshed.
 
-## Run on iOS
+## Run iOS
 
-On macOS, link the simulator framework:
+On macOS, build the shared simulator framework:
 
 ```sh
 ./gradlew :composeApp:linkDebugFrameworkIosSimulatorArm64
 ```
 
-Add `frontend/composeApp/build/bin/iosSimulatorArm64/debugFramework/VentKit.framework` to a SwiftUI host target and call `MainViewControllerKt.mainViewController()` from a `UIViewControllerRepresentable`. The iOS API client targets the production API URL above.
+Embed `frontend/composeApp/build/bin/iosSimulatorArm64/debugFramework/VentKit.framework`
+in the SwiftUI host and call `MainViewControllerKt.mainViewController()`.
 
-## Run on Web
-
-To create the production WebAssembly distribution:
+## Run Web
 
 ```sh
-./gradlew :composeApp:wasmJsBrowserDistribution
+BACKEND_URL=https://your-api.example.com \
+  ./gradlew :composeApp:wasmJsBrowserDistribution
 ```
 
-The generated static site is in `frontend/composeApp/build/dist/wasmJs/productionExecutable/`. Set `BACKEND_URL` at build time to use another HTTPS API origin. For browser login persistence, the API must allow the exact frontend origin and return credentialed CORS headers. Browser third-party-cookie policies may block persistence while the frontend and API use unrelated domains; a same-site custom domain or reverse proxy avoids that restriction.
+The distribution is written to
+`frontend/composeApp/build/dist/wasmJs/productionExecutable/`. Browser login
+requires credentialed CORS and an allowlisted frontend origin.
 
-## Sign in and try the main flows
+## Run the Flask API locally
 
-1. Enter an email address and request a one-time code. Attendee sign-in requires an account and event membership in the API database.
-2. To start an event as an organizer, select **Organizer? Sign up**, verify the email code, and create an event. The backend grants organizer membership to that event.
-3. In the organizer event, open attendee management and add email addresses or import a CSV. This calls `POST /api/v1/events/{eventId}/attendees/import`; the attendee list comes from `GET /api/v1/events/{eventId}/attendees`.
-4. An invited attendee requests a code using the same email, verifies it, and joins the event. The organizer cannot grant organizer privileges to an attendee through the import endpoint.
+```powershell
+py -3.13 -m venv backend/python/.venv
+backend/python/.venv/Scripts/python.exe -m pip install -r backend/python/requirements-dev.txt
+Copy-Item backend/python/.env.example backend/python/.env
+Set-Location backend/python
+.venv/Scripts/python.exe -m flask --app wsgi:app run --host 127.0.0.1 --port 8000
+```
 
-The backend uses the existing Neon/Ktor PostgreSQL schema. It does not create a separate Python user or event database. See [backend deployment and API notes](backend/python/README.md) for the Vercel environment variables and endpoint details.
+Set `DATABASE_URL` to a TLS Neon connection string in `backend/python/.env`.
+Flyway owns schema changes; do not run the retired Alembic migrations against
+this database.
 
-## How the app is built
+## Main flow
 
-The client is Kotlin Multiplatform: Compose screens and API contracts are shared, while Android Keystore, iOS Keychain, and browser cookie handling stay in platform source sets. The Flask API uses the same Neon PostgreSQL tables as the Ktor/Flyway service. It does not keep a separate demo account database.
+1. Verify an email with the OTP screen.
+2. Organizers create or select an event and open Settings.
+3. Configure dates, venue, agenda, attendees, halls, seats, polls, and quizzes.
+4. Publish the seating layout after the setup checklist is ready.
+5. Attendees open Pass and present the automatically generated QR code.
+6. Staff verify the QR code or search by attendee name at the entrance.
 
-## Project structure
-
-- `frontend/composeApp/src/commonMain/`: shared Compose screens, navigation, authentication state, and API client.
-- `frontend/composeApp/src/androidMain/`, `iosMain/`, and `wasmJsMain/`: platform storage and API setup.
-- `frontend/androidApp/`: Android app host.
-- `backend/python/`: Vercel/Railway Flask API using the shared database schema.
-- `server/`: Ktor server and Flyway migrations for the same database contract.
-- `shared-api/` and `shared-domain/`: serializable API types and shared domain models.
-- `docs/VENT_REDESIGN.md`: design tokens, screen inventory, and adaptive layout notes.
+When a third device signs in, the oldest active refresh session is revoked so
+the newest verified device can continue. Existing access tokens from a revoked
+session are rejected immediately by the API.
 
 ## Verification
 
-Backend checks can be run from the repository root:
+Backend checks do not require Gradle:
 
-```sh
-python -m pytest backend/python/tests
+```powershell
+backend/python/.venv/Scripts/python.exe -m pytest backend/python/tests -q
+backend/python/.venv/Scripts/python.exe -m ruff check --config backend/python/pyproject.toml backend/python
 ```
 
-See [the GitHub Actions workflow](.github/workflows/ci.yml) for the project's configured CI tasks.
+Do not commit generated build output, local SDK paths, credentials, or
+`local.properties`. Do not modify production data during local development.
 
-Android instrumented Compose UI journey instructions are in [Android UI testing](docs/ANDROID_UI_TESTING.md). The current test uses a fake API and does not send real OTP email or write production data.
+## Documentation
+
+- [Backend setup and API workflow](backend/python/README.md)
+- [Vent redesign and design tokens](docs/VENT_REDESIGN.md)
+- [Event redesign guide](docs/EVENTS_REDESIGN.md)
+- [Ticket provider requirement matrix](docs/TICKET_PROVIDER_REQUIREMENT_MATRIX.md)
+- [Ticket provider operations](docs/TICKET_PROVIDER_OPERATIONS.md)
+- [Image storage](docs/IMAGE_STORAGE.md)
+- [Android UI testing](docs/ANDROID_UI_TESTING.md)

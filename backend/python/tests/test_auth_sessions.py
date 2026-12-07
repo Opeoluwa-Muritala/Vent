@@ -37,18 +37,18 @@ def user_id(client, pair):
     return client.get("/api/v1/me", headers={"Authorization": "Bearer " + pair["accessToken"]}).json["id"]
 
 
-def test_third_login_is_rejected_without_revoking_existing_sessions(client, app):
+def test_third_login_revokes_oldest_existing_session(client, app):
     first = login(client, app, "person@example.com")
     second = login_again(client, app, "person@example.com")
 
-    rejected = login_again(client, app, "person@example.com")
+    third = login_again(client, app, "person@example.com")
 
-    assert rejected.status_code == 409
-    assert rejected.json["code"] == "session_limit_reached"
+    assert third.status_code == 200
     account_id = user_id(client, first)
     assert active_sessions(app, account_id) == 2
-    for pair in (first, second.json):
-        assert client.get("/api/v1/me", headers={"Authorization": "Bearer " + pair["accessToken"]}).status_code == 200
+    assert client.get("/api/v1/me", headers={"Authorization": "Bearer " + first["accessToken"]}).status_code == 401
+    assert client.get("/api/v1/me", headers={"Authorization": "Bearer " + second.json["accessToken"]}).status_code == 200
+    assert client.get("/api/v1/me", headers={"Authorization": "Bearer " + third.json["accessToken"]}).status_code == 200
 
 
 def test_refresh_rotation_keeps_one_session_and_logout_releases_its_slot(client, app):
