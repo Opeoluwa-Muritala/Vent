@@ -3,6 +3,8 @@ package app.vent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -55,6 +57,7 @@ internal fun RedesignedPassScreen(
                 Modifier
                     .widthIn(max = spacing.narrowMaxWidth)
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = spacing.xxl, vertical = spacing.xxxl),
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
@@ -64,10 +67,6 @@ internal fun RedesignedPassScreen(
                 style = MaterialTheme.typography.headlineLarge,
                 color = colors.onBackground,
             )
-            LocalEventSwitcher.current?.let { switchEvent ->
-                TextButton(switchEvent) { Text("Switch event") }
-            }
-
             // Checked in tag
             if (checkedIn) {
                 Surface(
@@ -111,7 +110,8 @@ internal fun RedesignedPassScreen(
                     Surface(
                         modifier =
                             Modifier
-                                .size(spacing.sidebarWidth - spacing.huge)
+                                .fillMaxWidth(0.82f)
+                                .aspectRatio(1f)
                                 .align(Alignment.CenterHorizontally),
                         shape = VentShapes.large,
                         color = Color.White,

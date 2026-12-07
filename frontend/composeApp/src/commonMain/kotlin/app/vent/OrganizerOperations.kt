@@ -3,12 +3,9 @@ package app.vent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,23 +32,10 @@ internal fun OrganizerOperations(
 ) {
     if (ui.role != Role.ORGANIZER) return
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        IconButton({ dispatch(VentAction.Navigate(VentScreen.ORGANIZER)) }) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to events")
-        }
         if (screen == VentScreen.SETUP) {
-            val pager = rememberPagerState { 2 }
-            val scope = rememberCoroutineScope()
-            VentPillTabs(listOf("Event setup", "Live controls"), pager.currentPage) { page ->
-                scope.launch { pager.animateScrollToPage(page) }
-            }
-            HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.Top) { page ->
-                OperationsPage(Modifier.fillMaxSize()) {
-                    if (page == 0) {
-                        SetupOperations(ui, dispatch, onSignOut)
-                    } else {
-                        LiveOperations(ui, dispatch)
-                    }
-                }
+            Text("Settings", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(horizontal = MaterialTheme.spacing.lg, vertical = MaterialTheme.spacing.md))
+            OperationsPage(Modifier.fillMaxSize().weight(1f)) {
+                SetupOperations(ui, dispatch, onSignOut)
             }
         } else {
             OperationsPage(Modifier.fillMaxWidth().weight(1f)) {
@@ -473,6 +457,9 @@ private fun SetupOperations(
     var title by rememberSaveable(ui.eventTitle) { mutableStateOf(ui.eventTitle) }
     var previewSeed by rememberSaveable(ui.eventAccent) { mutableStateOf(ui.eventAccent) }
     var previewReady by rememberSaveable { mutableStateOf(false) }
+    val agendaPicker = rememberAttendeeFilePicker { content ->
+        if (content != null) dispatch(VentAction.SaveAgendaDraft(parseLocalAgenda(content)))
+    }
     LaunchedEffect(previewSeed) {
         previewReady = false
         kotlinx.coroutines.delay(2_000)
@@ -498,42 +485,27 @@ private fun SetupOperations(
                 ) { Text("Manage venue and seating") }
             }
             OpsCard {
-                OpsHeading(Icons.Outlined.Palette, "Current theme")
-                val scheme = MaterialTheme.colorScheme
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(space.sm),
-                ) {
-                    app.vent.domain.EventPalette.seeds.forEach { (name, seed) ->
-                        val accents =
-                            app.vent.domain.EventPalette
-                                .accents(seed, true)
-                        OutlinedCard(
-                            onClick = {
-                                previewSeed = seed
-                                dispatch(VentAction.PreviewEventAccent(seed))
-                            },
-                            modifier = Modifier.width(space.touch * 2).heightIn(min = space.touch * 2),
-                        ) {
-                            Column(Modifier.padding(space.sm), verticalArrangement = Arrangement.spacedBy(space.sm)) {
-                                Text(name, style = MaterialTheme.typography.labelLarge)
-                                Row {
-                                    listOf(accents.primary, accents.secondary, accents.tertiary).forEach { color ->
-                                        Surface(Modifier.weight(1f).height(space.xxl), color = Color(color)) {}
-                                    }
-                                }
-                                if ((previewSeed ?: app.vent.domain.EventPalette.seeds["Lavender"]) == seed) {
-                                    Icon(Icons.Outlined.Check, "Selected theme", tint = scheme.secondary)
-                                }
-                            }
-                        }
+                OpsHeading(Icons.Outlined.CalendarMonth, "Event days")
+                val calculatedDays = runCatching {
+                    (kotlin.time.Instant.parse(ui.eventEndsAt) - kotlin.time.Instant.parse(ui.eventStartsAt)).inWholeDays.toInt() + 1
+                }.getOrDefault(ui.eventDays).coerceIn(1, MAX_EVENT_DAYS)
+                Text("${calculatedDays} local day${if (calculatedDays == 1) "" else "s"} based on the event date range.", style = MaterialTheme.typography.bodyMedium)
+                Text("Update the event start or end date above to change the schedule days.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            OpsCard {
+                OpsHeading(Icons.Outlined.UploadFile, "Import agenda")
+                Text("Choose a CSV agenda. It is parsed and saved on this device first, so you can review it offline before syncing.", style = MaterialTheme.typography.bodyMedium)
+                if (agendaPicker != null) OutlinedButton(agendaPicker, Modifier.fillMaxWidth().heightIn(min = space.buttonMinHeight)) { Text("Choose agenda file") }
+                ui.agendaDraft?.let { draft ->
+                    Text("${draft.rows.size} sessions · ${draft.rows.map { it.hall }.distinct().size} halls", style = MaterialTheme.typography.titleMedium)
+                    if (draft.issues.isNotEmpty()) {
+                        draft.issues.take(4).forEach { issue -> Text(issue, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    } else {
+                        Text(if (draft.pendingSync) "Saved locally · ready to sync" else "Synced to this event", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Button({ dispatch(VentAction.SyncAgendaDraft) }, Modifier.fillMaxWidth(), enabled = draft.pendingSync && !ui.operationBusy) { Text("Review and sync agenda") }
                     }
+                    TextButton({ dispatch(VentAction.ClearAgendaDraft) }, enabled = !ui.operationBusy) { Text("Discard local agenda") }
                 }
-                Button(
-                    { dispatch(VentAction.SetEventAccent(previewSeed)) },
-                    Modifier.fillMaxWidth().height(space.action),
-                    enabled = previewReady && previewSeed != ui.eventAccent,
-                ) { Text("Use this theme") }
             }
             OpsCard {
                 OpsHeading(Icons.Outlined.Badge, "Pass preview")

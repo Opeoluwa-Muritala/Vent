@@ -7,6 +7,13 @@ enum class SessionPhase { UPCOMING, LIVE, ENDED }
 enum class QuestPhase { DRAFT, LIVE, ENDED }
 
 @kotlinx.serialization.Serializable
+data class SpeakerDetails(
+    val name: String = "",
+    val role: String = "",
+    val image: String? = null,
+)
+
+@kotlinx.serialization.Serializable
 data class SessionDetails(
     val title: String,
     val time: String,
@@ -18,6 +25,9 @@ data class SessionDetails(
     val hallId: String? = null,
     val checkInOpen: String = "",
     val checkInClose: String = "",
+    val speakerRole: String = "",
+    val speakerImage: String? = null,
+    val speakers: List<SpeakerDetails> = emptyList(),
 )
 
 internal const val MAX_EVENT_DAYS = 30

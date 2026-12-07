@@ -23,6 +23,7 @@ import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.MyLocation
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -63,6 +64,7 @@ internal fun SeatSelectionScreen(
                 },
             ) {
                 Column(Modifier.fillMaxSize().padding(MaterialTheme.spacing.lg)) {
+                    SeatReadinessCard(uiState)
                     Text(uiState.session.room, style = MaterialTheme.typography.headlineLarge)
                     SeatMapPane(uiState, onAction, Modifier.fillMaxWidth().height(height * .33f))
                 }
@@ -124,6 +126,25 @@ internal fun SeatSelectionScreen(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SeatReadinessCard(uiState: VentUiState) {
+    val total = uiState.venueRows.sumOf { it.seats.size }
+    val available = uiState.venueRows.sumOf { row -> row.seats.count { it.availability == SeatAvailability.AVAILABLE } }
+    val assigned = uiState.seatAssignments[uiState.session].orEmpty().size
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(MaterialTheme.spacing.lg), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.sm)) {
+            Text("Seating readiness", style = MaterialTheme.typography.titleMedium)
+            Text(if (uiState.layoutPublication == LayoutPublication.PUBLISHED) "Published layout" else "Draft layout", style = MaterialTheme.typography.labelLarge)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Available $available / $total")
+                Text("Assigned $assigned")
+            }
+            if (total == 0) Text("Add seats to this hall before publishing.", color = MaterialTheme.colorScheme.error)
+            else Text("Tap a seat on the map, then use the focused controls below.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }

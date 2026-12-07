@@ -311,7 +311,9 @@ class AuthViewModel(
                             else -> "That code didn't match. Try again or request a new one."
                         }
                     } else {
-                        failure.message?.takeIf { it.isNotBlank() } ?: "Unable to complete request. Please try again."
+                        // Never expose transport details, backend URLs, response bodies, or
+                        // provider diagnostics to the client. Keep those in server logs only.
+                        "Unable to complete request. Please try again."
                     }
                 mutableState.update { it.copy(loading = false, error = message) }
             }
@@ -564,14 +566,11 @@ private fun RedesignedCodeScreen(
                     modifier = Modifier.padding(spacing.huge),
                     verticalArrangement = Arrangement.spacedBy(spacing.sm + spacing.xs),
                 ) {
-                    Surface(shape = VentTagShape, color = colors.live) {
-                        Text(
-                            text = "TechCon Summit 2025",
-                            color = colors.onLive,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = spacing.sm + spacing.xs / 4, vertical = spacing.xs),
-                        )
-                    }
+                    Image(
+                        painter = painterResource(Res.drawable.events_logo),
+                        contentDescription = "Vent logo",
+                        modifier = Modifier.size(spacing.heroIcon),
+                    )
                     Text(
                         text = "Your seat is waiting.",
                         color = colors.onHero,
@@ -717,7 +716,7 @@ private fun EventPicker(
                 enabled = !state.loading,
             ) {
                 Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = Alignment.Start) {
-                    Text(event.title, style = MaterialTheme.typography.titleMedium)
+                    Text("Join ${event.title}", style = MaterialTheme.typography.titleMedium)
                     Text(
                         event.role?.lowercase()?.replaceFirstChar(Char::uppercase) ?: "Event member",
                         style = MaterialTheme.typography.bodyMedium,
@@ -728,7 +727,7 @@ private fun EventPicker(
         }
         state.error?.let { ErrorText(it) }
         if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        Button(
+        if (state.organizerSignup) OutlinedButton(
             onClick = onCreate,
             modifier = Modifier.fillMaxWidth().height(MaterialTheme.spacing.buttonMinHeight),
             shape = VentButtonShape,

@@ -7,11 +7,92 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Badge
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Event
+import androidx.compose.material.icons.outlined.Logout
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import app.vent.ui.theme.*
+
+@Composable
+internal fun AttendeeProfileScreen(
+    uiState: VentUiState,
+    email: String,
+    onSwitchEvent: () -> Unit,
+    onSignOut: () -> Unit,
+) {
+    val space = MaterialTheme.spacing
+    var showPass by rememberSaveable { mutableStateOf(false) }
+    var showWrapped by rememberSaveable { mutableStateOf(false) }
+    if (showWrapped) {
+        RedesignedWrappedScreen(uiState) { showWrapped = false }
+        return
+    }
+    Column(
+        Modifier.fillMaxSize().safeDrawingPadding().verticalScroll(rememberScrollState()).padding(space.xxl),
+        verticalArrangement = Arrangement.spacedBy(space.lg),
+    ) {
+        Text("Profile", style = MaterialTheme.typography.headlineLarge)
+        Surface(shape = VentCardShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(space.lg), verticalArrangement = Arrangement.spacedBy(space.md)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(space.md)) {
+                    Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(space.avatarLarge)) {
+                        Box(contentAlignment = Alignment.Center) { Text(email.take(2).uppercase().ifBlank { "A" }, style = MaterialTheme.typography.titleLarge) }
+                    }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(space.xxs)) {
+                        Text(email.ifBlank { "Attendee" }, style = MaterialTheme.typography.titleLarge)
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(space.xs)) {
+                            Icon(Icons.Outlined.CheckCircle, "Verified", tint = MaterialTheme.colorScheme.primary)
+                            Text("Verified attendee", style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                }
+                Text("Your event membership", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                ListItem(
+                    leadingContent = { Icon(Icons.Outlined.Event, "Event") },
+                    headlineContent = { Text(uiState.eventTitle) },
+                    supportingContent = { Text("Attendee · Seat ${uiState.confirmedSeat.ifBlank { "Not assigned" }}") },
+                    colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                )
+            }
+        }
+        Text("Your event tools", style = MaterialTheme.typography.titleMedium)
+        OutlinedCard(onClick = { showPass = true }, modifier = Modifier.fillMaxWidth()) {
+            ListItem(leadingContent = { Icon(Icons.Outlined.Badge, "Pass") }, headlineContent = { Text("Attendee pass") }, supportingContent = { Text("Show your QR code at the door") })
+        }
+        OutlinedCard(onClick = { showWrapped = true }, modifier = Modifier.fillMaxWidth()) {
+            ListItem(leadingContent = { Icon(Icons.Outlined.AutoAwesome, "Wrapped") }, headlineContent = { Text("Wrapped") }, supportingContent = { Text("Review your event highlights") })
+        }
+        Text("Preferences", style = MaterialTheme.typography.titleMedium)
+        Surface(shape = VentCardShape, color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            Column {
+                ListItem(leadingContent = { Icon(Icons.Outlined.CalendarMonth, "Reminders") }, headlineContent = { Text("Session reminders") }, supportingContent = { Text("${uiState.reminders.size} active") })
+                ListItem(leadingContent = { Icon(Icons.Outlined.CheckCircle, "Activity") }, headlineContent = { Text("Session activity") }, supportingContent = { Text("${uiState.sessionRatings.size} ratings saved") })
+            }
+        }
+        OutlinedButton(onSwitchEvent, Modifier.fillMaxWidth()) { Text("Switch event") }
+        OutlinedButton(onSignOut, Modifier.fillMaxWidth()) {
+            Icon(Icons.Outlined.Logout, "Sign out")
+            Spacer(Modifier.width(space.sm))
+            Text("Sign out")
+        }
+    }
+    if (showPass) {
+        val pass = LocalAttendeePass.current.pass
+        AlertDialog(
+            onDismissRequest = { showPass = false },
+            title = { Text("Your attendee pass") },
+            text = { SummitPassCard(uiState.eventTitle, email, Modifier.fillMaxWidth(), token = pass?.token) },
+            confirmButton = { TextButton({ showPass = false }) { Text("Done") } },
+        )
+    }
+}
 
 /**
  * 1:1 Pixel-Accurate Implementation of Profile.dc.html

@@ -7,7 +7,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_vent"
         android:roundIcon="@mipmap/ic_vent"
-        android:label="Events"
+        android:label="Vent"
         android:supportsRtl="true"
         android:theme="@style/Theme.Events.Starting">
         <receiver android:name="app.vent.SessionReminderReceiver" android:exported="false" />

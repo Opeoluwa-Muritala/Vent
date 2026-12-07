@@ -5,6 +5,8 @@ import app.vent.architecture.MviViewModel
 import app.vent.data.VentLocalState
 import app.vent.data.VentLocalStore
 import app.vent.data.VentApi
+import app.vent.data.LocalAgendaDraft
+import app.vent.data.LocalAgendaRow
 import app.vent.api.EventAttendeeDto
 import app.vent.api.QuestDto
 import app.vent.api.CreateQuestRequest
@@ -87,7 +89,7 @@ data class VentUiState(
     val attendeeNames: Map<String, String> = emptyMap(),
     val session: SummitSession = SummitSession.KEYNOTE,
     val seating: Map<SummitSession, SessionSeating> = emptyMap(),
-    val eventTitle: String = "TechCon Summit 2025",
+    val eventTitle: String = "Vent",
     val eventStartsAt: String = "",
     val eventEndsAt: String = "",
     val eventPublished: Boolean = true,
@@ -115,6 +117,7 @@ data class VentUiState(
     val seatEditType: SeatType = SeatType.STANDARD,
     val seatSelectionOpen: Boolean = true,
     val layoutPublication: LayoutPublication = LayoutPublication.DRAFT,
+    val agendaDraft: LocalAgendaDraft? = null,
 )
 
 sealed interface VentAction {
@@ -157,6 +160,10 @@ sealed interface VentAction {
     data class CreateSession(
         val details: SessionDetails,
     ) : VentAction
+
+    data class SaveAgendaDraft(val draft: LocalAgendaDraft) : VentAction
+    data object SyncAgendaDraft : VentAction
+    data object ClearAgendaDraft : VentAction
 
     data class PublishQuest(
         val quest: QuestDefinition,
@@ -305,7 +312,7 @@ class VentViewModel(
     VentUiState(
         role = if (startAsStaff) Role.STAFF else if (startAsOrganizer) Role.ORGANIZER else Role.ATTENDEE,
         screen = if (startAsStaff) VentScreen.DOOR else if (startAsOrganizer) VentScreen.ORGANIZER else VentScreen.SCHEDULE,
-        eventTitle = initialEvent?.title ?: if (eventId.isBlank()) "TechCon Summit 2025" else "",
+        eventTitle = initialEvent?.title ?: if (eventId.isBlank()) "Vent" else "",
         eventStartsAt = initialEvent?.startsAt.orEmpty(),
         eventEndsAt = initialEvent?.endsAt.orEmpty(),
         eventPublished = initialEvent?.published ?: true,
@@ -318,6 +325,10 @@ class VentViewModel(
 ) {
     internal suspend fun syncPreferences() {
         (localStore as? app.vent.data.SyncingVentLocalStore)?.syncPreferences()
+    }
+
+    internal fun syncPendingAgenda() {
+        if (mutableState.value.agendaDraft?.pendingSync == true && !mutableState.value.operationBusy) onAction(VentAction.SyncAgendaDraft)
     }
 
     internal suspend fun refreshLiveData() {
@@ -359,6 +370,8 @@ class VentViewModel(
             mutableState.update { it.copy(message = "Event details are unavailable or invalid.") }
             return
         }
+        mutableState.value = next.copy(operationBusy = true, message = "Saved locally. Syncing event settings…")
+        persist()
         viewModelScope.launch {
             runCatching {
                 api.updateEvent(
@@ -374,6 +387,7 @@ class VentViewModel(
             }.onSuccess { updated ->
                 mutableState.update {
                     it.copy(
+                        operationBusy = false,
                         eventTitle = updated.title,
                         eventStartsAt = updated.startsAt,
                         eventEndsAt = updated.endsAt,
@@ -386,7 +400,7 @@ class VentViewModel(
                 persist()
             }.onFailure { failure ->
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
-                mutableState.update { it.copy(message = "Event settings could not be saved. Check your connection and try again.") }
+                mutableState.update { it.copy(operationBusy = false, message = "Event settings are saved locally and will retry when you are online.") }
             }
         }
     }
@@ -430,7 +444,16 @@ class VentViewModel(
         viewModelScope.launch {
             runCatching {
                 val hall = details.hallId?.let { service.hall(it) }
-                    ?: service.createHall(eventId, CreateHallRequest(name = details.room.trim()))
+                    ?: service.createHall(eventId, CreateHallRequest(
+                        name = details.room.trim(),
+                        width = 32.0,
+                        height = 28.0,
+                        seats = initialVenueRows().flatMapIndexed { rowIndex, venueRow ->
+                            venueRow.seats.mapIndexed { seatIndex, seat ->
+                                app.vent.api.SeatDto(seat.label, seat.label, seatIndex + 1.0, rowIndex + 1.0, 0.0, seat.type.name, "FREE")
+                            }
+                        },
+                    ))
                 val session = service.createSession(
                     CreateSessionRequest(
                         eventId = eventId,
@@ -443,6 +466,9 @@ class VentViewModel(
                         speaker = details.speaker.trim(),
                     ),
                 )
+                details.headerImage?.let { image ->
+                    runCatching { service.uploadEventImage(eventId, session.id, image) }
+                }
                 session to hall
             }.onSuccess { (session, hall) ->
                 val key = SummitSession(session.id)
@@ -464,6 +490,61 @@ class VentViewModel(
             }.onFailure { failure ->
                 if (failure is kotlinx.coroutines.CancellationException) throw failure
                 mutableState.update { it.copy(message = "Session could not be saved to this event. Check your connection and try again.") }
+            }
+        }
+    }
+
+    private fun syncAgendaDraft() {
+        val service = api ?: return
+        val draft = mutableState.value.agendaDraft ?: return
+        if (draft.issues.isNotEmpty() || eventId.isBlank()) {
+            mutableState.update { it.copy(message = "Resolve agenda issues before syncing.") }
+            return
+        }
+        mutableState.update { it.copy(operationBusy = true, operationError = null) }
+        viewModelScope.launch {
+            runCatching {
+                val hallsByName = service.eventHalls(eventId).associateBy { it.name.trim().lowercase() }.toMutableMap()
+                val existingSessions = service.events().firstOrNull { it.id == eventId }?.sessions.orEmpty()
+                val sessionEntries = mutableListOf<Pair<SummitSession, SessionDetails>>()
+                for (row in draft.rows) {
+                    val hall = hallsByName[row.hall.trim().lowercase()] ?: service.createHall(
+                        eventId,
+                        CreateHallRequest(
+                            name = row.hall.trim(),
+                            width = 32.0,
+                            height = 28.0,
+                            seats = initialVenueRows().flatMapIndexed { rowIndex, venueRow ->
+                                venueRow.seats.mapIndexed { seatIndex, seat ->
+                                    app.vent.api.SeatDto(seat.label, seat.label, seatIndex + 1.0, rowIndex + 1.0, 0.0, seat.type.name, if (seat.availability == SeatAvailability.BLOCKED) "BLOCKED" else "FREE")
+                                }
+                            },
+                        ),
+                    ).also { hallsByName[it.name.trim().lowercase()] = it }
+                    val day = row.date.toIntOrNull()?.coerceIn(1, MAX_EVENT_DAYS) ?: runCatching {
+                        (kotlin.time.Instant.parse("${row.date}T00:00:00Z") - kotlin.time.Instant.parse(mutableState.value.eventStartsAt.substringBefore('T') + "T00:00:00Z")).inWholeDays.toInt() + 1
+                    }.getOrDefault(1).coerceIn(1, MAX_EVENT_DAYS)
+                    val details = SessionDetails(row.title, "${row.start} – ${row.end}", hall.name, row.speakers.joinToString(" · ").ifBlank { "Speaker to be announced" }, day = day, hallId = hall.id, checkInOpen = row.checkInOpens, checkInClose = row.checkInCloses)
+                    val existing = existingSessions.firstOrNull { it.title.equals(row.title.trim(), ignoreCase = true) && it.hallId == hall.id }
+                    if (existing != null) {
+                        sessionEntries += SummitSession(existing.id) to details.copy(hallId = hall.id)
+                        continue
+                    }
+                    val times = Regex("\\d{1,2}:\\d{2}\\s*(?:AM|PM)", RegexOption.IGNORE_CASE).findAll(details.time).map { it.value }.toList()
+                    val startAt = times.getOrNull(0)?.let { sessionTime(mutableState.value.eventStartsAt, day, it) } ?: error("Invalid start time for ${row.title}")
+                    val endAt = times.getOrNull(1)?.let { sessionTime(mutableState.value.eventStartsAt, day, it) } ?: error("Invalid end time for ${row.title}")
+                    val openAt = sessionTime(mutableState.value.eventStartsAt, day, row.checkInOpens) ?: error("Invalid check-in time for ${row.title}")
+                    val closeAt = sessionTime(mutableState.value.eventStartsAt, day, row.checkInCloses) ?: error("Invalid check-in time for ${row.title}")
+                    val session = service.createSession(CreateSessionRequest(eventId, hall.id, row.title.trim(), startAt, endAt, openAt, closeAt, details.speaker))
+                    sessionEntries += SummitSession(session.id) to details.copy(hallId = hall.id)
+                }
+                hallsByName.values.toList() to sessionEntries
+            }.onSuccess { (halls, sessions) ->
+                mutableState.update { it.copy(operationBusy = false, halls = halls, sessionDetails = it.sessionDetails + sessions, agendaDraft = it.agendaDraft?.copy(pendingSync = false), message = "Agenda synced: ${sessions.size} sessions across ${halls.size} halls.") }
+                persist()
+            }.onFailure { failure ->
+                if (failure is kotlinx.coroutines.CancellationException) throw failure
+                mutableState.update { it.copy(operationBusy = false, message = "Agenda is saved locally and will retry when you are online.") }
             }
         }
     }
@@ -555,6 +636,8 @@ class VentViewModel(
                 if (seat.availability == SeatAvailability.BLOCKED) "BLOCKED" else seat.type.name,
                 if (seat.availability == SeatAvailability.BLOCKED) "BLOCKED" else "FREE")
         } }
+        mutableState.update { it.copy(layoutPublication = if (draft) LayoutPublication.DRAFT else LayoutPublication.PUBLISHED, message = "Layout saved locally. Syncing…") }
+        persist()
         remoteOperation { service ->
             service.saveHallLayout(hallId, app.vent.api.SaveHallLayoutRequest(32.0, 28.0, seats, elements), draft)
             mutableState.update { it.copy(layoutPublication = if (draft) LayoutPublication.DRAFT else LayoutPublication.PUBLISHED,
@@ -564,6 +647,14 @@ class VentViewModel(
 
     private fun importAttendees(items: List<app.vent.api.ImportEventAttendee>) {
         if (mutableState.value.role != Role.ORGANIZER || items.isEmpty()) return
+        mutableState.update { state ->
+            state.copy(
+                attendees = state.attendees + items.map { it.email.lowercase() },
+                attendeeNames = state.attendeeNames + items.associate { it.email.lowercase() to it.name },
+                message = "Attendees saved locally. Syncing…",
+            )
+        }
+        persist()
         remoteOperation { service ->
             service.importEventAttendees(eventId, items)
             applyAttendeeSnapshot(service.eventAttendees(eventId))
@@ -625,7 +716,7 @@ class VentViewModel(
                     }
                 }.onFailure { failure ->
                     if (failure is kotlinx.coroutines.CancellationException) throw failure
-                    mutableState.update { it.copy(liveEventData = true, message = "Live event data could not be loaded. Retry by reopening this event.") }
+                        mutableState.update { it.copy(liveEventData = true, message = null) }
                 }
             }
         }
@@ -700,6 +791,7 @@ class VentViewModel(
                             layoutPublication = saved.settings.publication,
                             seatLayoutMode = saved.settings.layout,
                             seatSelectionOpen = if (eventId.isBlank()) saved.settings.selectionOpen else false,
+                            agendaDraft = saved.settings.agendaDraft,
                         )
                 }.onFailure {
                     mutableState.update { state ->
@@ -748,6 +840,7 @@ class VentViewModel(
                         seatLayoutMode = if (eventId.isBlank()) saved.settings.layout else current.seatLayoutMode,
                         layoutPublication = if (eventId.isBlank()) saved.settings.publication else current.layoutPublication,
                         seatSelectionOpen = if (eventId.isBlank()) saved.settings.selectionOpen else current.seatSelectionOpen,
+                        agendaDraft = saved.settings.agendaDraft,
                     )
                 }
             }
@@ -902,6 +995,15 @@ class VentViewModel(
                         }
                     }
                 }
+            is VentAction.SaveAgendaDraft -> {
+                mutableState.update { it.copy(agendaDraft = intent.draft, message = "Agenda saved locally. Review it before syncing.") }
+                persist()
+            }
+            VentAction.ClearAgendaDraft -> {
+                mutableState.update { it.copy(agendaDraft = null, message = null) }
+                persist()
+            }
+            VentAction.SyncAgendaDraft -> syncAgendaDraft()
             VentAction.AutoAssignSeats ->
                 if (before.role == Role.ORGANIZER) {
                     val openSeats = before.venueRows.selectableSeatLabels()
@@ -1261,6 +1363,7 @@ class VentViewModel(
                     sessionRatings = state.sessionRatings,
                     reminders = state.reminders,
                     checkIns = state.checkIns,
+                    agendaDraft = state.agendaDraft,
                 ),
             )
         expectedWrite = localState

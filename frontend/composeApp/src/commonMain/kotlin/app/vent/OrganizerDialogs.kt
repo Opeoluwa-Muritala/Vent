@@ -109,7 +109,7 @@ internal fun EditSessionDialog(
                 }
             }
             SessionHeaderImage(headerImage, Modifier.fillMaxWidth().height(space.huge * 4))
-            if (chooseImage != null) OutlinedButton(chooseImage, Modifier.fillMaxWidth()) { Text("Add image") }
+            if (chooseImage != null) OutlinedButton(chooseImage, Modifier.fillMaxWidth()) { Text("Choose session image") }
             if (headerImage != null) {
                 TextButton({
                     headerImage = null
@@ -205,7 +205,7 @@ private fun SessionClock(
 @Composable
 internal fun CreateQuestDialog(
     close: () -> Unit,
-    initialKind: String = "Action",
+    initialKind: String = "Poll",
     save: (QuestDefinition) -> Unit,
 ) {
     var title by rememberSaveable { mutableStateOf("") }
@@ -235,7 +235,7 @@ internal fun CreateQuestDialog(
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(MaterialTheme.spacing.sm)) {
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf("Action", "Poll", "Quiz").forEachIndexed { index, type ->
+                    listOf("Poll", "Quiz").forEachIndexed { index, type ->
                         SegmentedButton(
                             selected = kind == type,
                             onClick = { kind = type },
@@ -245,7 +245,7 @@ internal fun CreateQuestDialog(
                                     when (type) {
                                         "Poll" -> Icons.Outlined.HowToVote
                                         "Quiz" -> Icons.Outlined.Quiz
-                                        else -> Icons.Outlined.Bolt
+                                        else -> Icons.Outlined.HowToVote
                                     },
                                     null,
                                 )

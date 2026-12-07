@@ -191,6 +191,7 @@ fun VentApp(
                 try {
                     authViewModel.refreshSelectedMembership()
                     ventViewModel.syncPreferences()
+                    ventViewModel.syncPendingAgenda()
                     ventViewModel.refreshLiveData()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
@@ -201,6 +202,10 @@ fun VentApp(
             }
         }
         val uiState by ventViewModel.uiState.collectAsState()
+        val snackbarHost = remember { SnackbarHostState() }
+        LaunchedEffect(uiState.message, uiState.operationError) {
+            (uiState.operationError ?: uiState.message)?.let { snackbarHost.showSnackbar(it) }
+        }
         LaunchedEffect(ventViewModel, uiState.screen, uiState.session, uiState.role) {
             if (uiState.role == Role.STAFF || uiState.screen !in setOf(VentScreen.CONTROLS, VentScreen.EVENT, VentScreen.PROJECTOR, VentScreen.SETUP)) return@LaunchedEffect
             while (true) {
@@ -296,12 +301,11 @@ fun VentApp(
                                 ) {
                                     Column(Modifier.fillMaxSize()) {
                                         if (uiState.operationBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                                        uiState.operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(MaterialTheme.spacing.md)) }
-                                        uiState.message?.let { Text(it, modifier = Modifier.padding(MaterialTheme.spacing.md)) }
-                                        Box(Modifier.weight(1f)) { VentSurface(uiState, onAction, expanded, authState.email, authViewModel::signOut) }
+                                        Box(Modifier.weight(1f)) { VentSurface(uiState, onAction, expanded, authState.email, authViewModel::showEventPicker, authViewModel::signOut) }
                                     }
                                 }
                             }
+                            SnackbarHost(snackbarHost, Modifier.fillMaxWidth().navigationBarsPadding())
                         }
                     }
                     SessionReminderHost(uiState, onAction)
@@ -316,6 +320,7 @@ fun VentApp(
     onAction: (VentAction) -> Unit,
     expanded: Boolean,
     email: String,
+    onSwitchEvent: () -> Unit,
     onSignOut: () -> Unit,
 ) {
     val target = uiState.screen.toRoute()
@@ -403,9 +408,7 @@ fun VentApp(
                                 (uiState.preferences - preferences).forEach { onAction(VentAction.TogglePreference(it)) }
                                 (preferences - uiState.preferences).forEach { onAction(VentAction.TogglePreference(it)) }
                             }
-                        } else {
-                            RedesignedWrappedScreen(uiState) { onAction(VentAction.Navigate(VentScreen.QUESTS)) }
-                        }
+                        } else AttendeeProfileScreen(uiState, email, onSwitchEvent, onSignOut)
                     }
                     entry<DoorRoute> { RedesignedDoorCheckInScreen(uiState, onAction) }
                     entry<OccupancyRoute> { RedesignedOccupancyScreen(uiState, onAction) }

@@ -5,8 +5,29 @@ import app.vent.*
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class LocalAgendaRow(
+    val title: String,
+    val date: String,
+    val start: String,
+    val end: String,
+    val checkInOpens: String,
+    val checkInCloses: String,
+    val hall: String,
+    val speakers: List<String> = emptyList(),
+)
+
+@Serializable
+data class LocalAgendaDraft(
+    val fingerprint: String,
+    val rows: List<LocalAgendaRow> = emptyList(),
+    val issues: List<String> = emptyList(),
+    val savedAtEpochMillis: Long = 0L,
+    val pendingSync: Boolean = true,
+)
+
+@Serializable
 data class SummitSettings(
-    val title: String = "TechCon Summit 2025",
+    val title: String = "Vent",
     val paused: Boolean = false,
     val rows: List<VenueRow> = initialVenueRows(),
     val layout: SeatLayoutMode = SeatLayoutMode.FLAT,
@@ -29,6 +50,7 @@ data class SummitSettings(
     val sessionRatings: Map<SummitSession, Int> = emptyMap(),
     val reminders: Map<SummitSession, Long> = emptyMap(),
     val checkIns: Map<SummitSession, Set<String>> = emptyMap(),
+    val agendaDraft: LocalAgendaDraft? = null,
 ) {
 }
 

@@ -27,7 +27,7 @@ import app.vent.ui.theme.*
  *     - Back / Cancel link "Cancel"
  *     - H1 "New session"
  *     - Field "Title", Day seg, Starts/Ends time inputs, Check-in opens/closes inputs, Hall selector
- *     - Field "Speakers", large avatar circle "+" (Add photo for each speaker), Header image placeholder (150px)
+ *     - Session image picker followed by grouped speaker cards with name, role, and photo
  *     - Button .btn "Create session", Sub "Add a title, times, hall and speaker to continue."
  */
 @Composable
@@ -254,7 +254,14 @@ private fun RedesignedNewSessionScreen(
     var checkInOpen by remember { mutableStateOf("09:45 AM") }
     var checkInClose by remember { mutableStateOf("10:15 AM") }
     var hall by remember { mutableStateOf("Main Auditorium A") }
-    var speakerName by remember { mutableStateOf("") }
+    var speakers by remember { mutableStateOf(listOf(SpeakerDetails())) }
+    var sessionImage by remember { mutableStateOf<String?>(null) }
+    var photoTarget by remember { mutableStateOf(0) }
+    val chooseSessionImage = rememberSessionImagePicker { if (it != null) sessionImage = it }
+    val chooseSpeaker = rememberSessionImagePicker { image ->
+        if (image != null) speakers = speakers.mapIndexed { index, speaker -> if (index == photoTarget) speaker.copy(image = image) else speaker }
+    }
+    val speakerSummary = speakers.map { listOf(it.name, it.role).filter(String::isNotBlank).joinToString(" · ") }.filter(String::isNotBlank).joinToString(", ")
 
     BoxWithConstraints(
         modifier = Modifier
@@ -282,6 +289,9 @@ private fun RedesignedNewSessionScreen(
                     .clickable(onClick = onCancel)
                     .padding(vertical = spacing.md),
             )
+
+            SessionHeaderImage(sessionImage, Modifier.fillMaxWidth().height(spacing.huge * 4))
+            if (chooseSessionImage != null) OutlinedButton(chooseSessionImage, Modifier.fillMaxWidth()) { Text("Choose session image") }
 
             Text(
                 text = "New session",
@@ -323,16 +333,19 @@ private fun RedesignedNewSessionScreen(
                         verticalArrangement = Arrangement.spacedBy(spacing.gap),
                     ) {
                         NewSessionSpeakerFields(
-                            speakerName = speakerName,
-                            onSpeakerNameChange = { speakerName = it },
-                            isValid = title.isNotBlank() && speakerName.isNotBlank(),
+                            speakers = speakers,
+                            onSpeakersChange = { speakers = it },
+                            onChooseSpeaker = { photoTarget = it; chooseSpeaker?.invoke() },
+                            isValid = title.isNotBlank() && speakers.any { it.name.isNotBlank() },
                             onCreate = {
                                 onCreate(
                                     SessionDetails(
                                         title = title,
                                         time = "$startTime – $endTime",
                                         room = hall,
-                                        speaker = speakerName,
+                                        speaker = speakerSummary,
+                                        headerImage = sessionImage,
+                                        speakers = speakers,
                                         day = selectedDay,
                                         hallId = uiState.halls.firstOrNull { it.name == hall }?.id,
                                         checkInOpen = checkInOpen,
@@ -366,16 +379,19 @@ private fun RedesignedNewSessionScreen(
                             eventDays = uiState.eventDays,
                     )
                     NewSessionSpeakerFields(
-                        speakerName = speakerName,
-                        onSpeakerNameChange = { speakerName = it },
-                        isValid = title.isNotBlank() && speakerName.isNotBlank(),
+                        speakers = speakers,
+                        onSpeakersChange = { speakers = it },
+                        onChooseSpeaker = { photoTarget = it; chooseSpeaker?.invoke() },
+                        isValid = title.isNotBlank() && speakers.any { it.name.isNotBlank() },
                         onCreate = {
                             onCreate(
                                 SessionDetails(
                                     title = title,
                                     time = "$startTime – $endTime",
                                     room = hall,
-                                    speaker = speakerName,
+                                    speaker = speakerSummary,
+                                    headerImage = sessionImage,
+                                    speakers = speakers,
                                     day = selectedDay,
                                     hallId = uiState.halls.firstOrNull { it.name == hall }?.id,
                                     checkInOpen = checkInOpen,
@@ -414,22 +430,7 @@ private fun NewSessionFormFields(
     // Title input
     Column(verticalArrangement = Arrangement.spacedBy(spacing.sm - spacing.xxs)) {
         Text("Title", style = MaterialTheme.typography.titleSmall)
-        BasicTextField(
-            value = title,
-            onValueChange = onTitleChange,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onBackground),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(spacing.touch)
-                .background(colors.surface, VentInputFieldShape)
-                .padding(horizontal = spacing.gap),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (title.isEmpty()) Text("Session title", color = colors.onSurfaceVariant)
-                    inner()
-                }
-            },
-        )
+        OutlinedTextField(title, onTitleChange, Modifier.fillMaxWidth(), label = { Text("Session title") }, singleLine = true)
     }
 
     // Day selector
@@ -452,23 +453,11 @@ private fun NewSessionFormFields(
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
             Text("Starts", style = MaterialTheme.typography.titleSmall)
-            BasicTextField(
-                value = startTime,
-                onValueChange = onStartTimeChange,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onBackground),
-                modifier = Modifier.fillMaxWidth().height(spacing.touch).background(colors.surface, VentInputFieldShape).padding(horizontal = spacing.gap),
-                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
-            )
+            OutlinedTextField(startTime, onStartTimeChange, Modifier.fillMaxWidth(), label = { Text("Starts") }, singleLine = true)
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
             Text("Ends", style = MaterialTheme.typography.titleSmall)
-            BasicTextField(
-                value = endTime,
-                onValueChange = onEndTimeChange,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onBackground),
-                modifier = Modifier.fillMaxWidth().height(spacing.touch).background(colors.surface, VentInputFieldShape).padding(horizontal = spacing.gap),
-                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
-            )
+            OutlinedTextField(endTime, onEndTimeChange, Modifier.fillMaxWidth(), label = { Text("Ends") }, singleLine = true)
         }
     }
 
@@ -476,23 +465,11 @@ private fun NewSessionFormFields(
     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(spacing.md)) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
             Text("Check-in opens", style = MaterialTheme.typography.titleSmall)
-            BasicTextField(
-                value = checkInOpen,
-                onValueChange = onCheckInOpenChange,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onBackground),
-                modifier = Modifier.fillMaxWidth().height(spacing.touch).background(colors.surface, VentInputFieldShape).padding(horizontal = spacing.gap),
-                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
-            )
+            OutlinedTextField(checkInOpen, onCheckInOpenChange, Modifier.fillMaxWidth(), label = { Text("Check-in opens") }, singleLine = true)
         }
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(spacing.xxs)) {
             Text("Check-in closes", style = MaterialTheme.typography.titleSmall)
-            BasicTextField(
-                value = checkInClose,
-                onValueChange = onCheckInCloseChange,
-                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onBackground),
-                modifier = Modifier.fillMaxWidth().height(spacing.touch).background(colors.surface, VentInputFieldShape).padding(horizontal = spacing.gap),
-                decorationBox = { inner -> Box(contentAlignment = Alignment.CenterStart) { inner() } },
-            )
+            OutlinedTextField(checkInClose, onCheckInCloseChange, Modifier.fillMaxWidth(), label = { Text("Check-in closes") }, singleLine = true)
         }
     }
 
@@ -506,59 +483,45 @@ private fun NewSessionFormFields(
 
 @Composable
 private fun NewSessionSpeakerFields(
-    speakerName: String,
-    onSpeakerNameChange: (String) -> Unit,
+    speakers: List<SpeakerDetails>,
+    onSpeakersChange: (List<SpeakerDetails>) -> Unit,
+    onChooseSpeaker: (Int) -> Unit,
     isValid: Boolean,
     onCreate: () -> Unit,
 ) {
     val spacing = MaterialTheme.spacing
     val colors = MaterialTheme.colorScheme
 
-    // Speaker Name
-    Column(verticalArrangement = Arrangement.spacedBy(spacing.sm - spacing.xxs)) {
-        Text("Speakers", style = MaterialTheme.typography.titleSmall)
-        BasicTextField(
-            value = speakerName,
-            onValueChange = onSpeakerNameChange,
-            textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.onBackground),
-            modifier = Modifier.fillMaxWidth().height(spacing.touch).background(colors.surface, VentInputFieldShape).padding(horizontal = spacing.gap),
-            decorationBox = { inner ->
-                Box(contentAlignment = Alignment.CenterStart) {
-                    if (speakerName.isEmpty()) Text("Add a name", color = colors.onSurfaceVariant)
-                    inner()
+    Text("Speakers", style = MaterialTheme.typography.titleSmall)
+    Text("Speaker details are grouped here and can become a dedicated speaker page later.", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+    speakers.forEachIndexed { index, speaker ->
+        key(index) {
+            Card(colors = CardDefaults.cardColors(containerColor = colors.surfaceContainerLow), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(spacing.md), verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
+                    Text("Speaker ${index + 1}", style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(
+                        value = speaker.name,
+                        onValueChange = { value -> onSpeakersChange(speakers.mapIndexed { i, item -> if (i == index) item.copy(name = value) else item }) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Name") },
+                        singleLine = true,
+                    )
+                    OutlinedTextField(
+                        value = speaker.role,
+                        onValueChange = { value -> onSpeakersChange(speakers.mapIndexed { i, item -> if (i == index) item.copy(role = value) else item }) },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Role") },
+                        singleLine = true,
+                    )
+                    OutlinedButton({ onChooseSpeaker(index) }, Modifier.fillMaxWidth()) {
+                        Text(if (speaker.image == null) "Choose speaker image" else "Replace speaker image")
+                    }
+                    if (speakers.size > 1) TextButton({ onSpeakersChange(speakers.filterIndexed { i, _ -> i != index }) }) { Text("Remove speaker") }
                 }
-            },
-        )
-    }
-
-    // Photo avatar
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(spacing.md),
-    ) {
-        Surface(
-            modifier = Modifier.size(spacing.avatarLarge),
-            shape = CircleShape,
-            color = colors.primaryContainer,
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("+", style = MaterialTheme.typography.headlineMedium, color = colors.onPrimaryContainer)
             }
         }
-        Text("Add a photo for each speaker", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
     }
-
-    // Header image placeholder
-    Surface(
-        shape = VentShapes.large,
-        color = colors.surfaceVariant,
-        border = androidx.compose.foundation.BorderStroke(spacing.xs / 2, colors.outline),
-        modifier = Modifier.fillMaxWidth().height(spacing.sidebarWidth - spacing.heroIcon),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Text("Header image · Choose photo", style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
-        }
-    }
+    TextButton({ onSpeakersChange(speakers + SpeakerDetails()) }) { Text("Add more speakers") }
 
     // Create session button
     Button(
