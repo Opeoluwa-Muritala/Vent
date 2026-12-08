@@ -15,6 +15,15 @@ for Android, iOS, and Web backed by a Flask API and Neon PostgreSQL.
 - Draft agenda and seating changes are saved locally first and synchronized
   when the online API is available.
 
+## Demo APK
+
+Download the current Android demo from the [Vent Demo release](https://github.com/Opeoluwa-Muritala/Vent/releases/tag/Vent):
+
+[Download `vent-android-debug.apk`](https://github.com/Opeoluwa-Muritala/Vent/releases/download/Vent/vent-android-debug.apk)
+
+The demo uses the configured online Vent backend. Install it on an Android 14+
+or newer device, request an OTP with an invited email, and select an event.
+
 ## Architecture
 
 ```text
